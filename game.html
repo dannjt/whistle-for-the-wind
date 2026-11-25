@@ -83,6 +83,14 @@
     gap: 8px;
   }
   button.small { min-width: 44px; min-height: 44px; padding: 8px; font-size: 14px; }
+  #hint {
+    position: fixed;
+    left: 16px;
+    right: 16px;
+    bottom: calc(env(safe-area-inset-bottom) + 96px);
+    text-align: center;
+    pointer-events: none;
+  }
   [hidden] { display: none !important; }
   @media (max-height: 500px) {
     .screen { gap: 8px; justify-content: safe center; padding: 16px; }
@@ -99,6 +107,8 @@
   <span id="wood">Wood 3</span>
   <span id="water">Water 0%</span>
 </div>
+
+<p id="hint" hidden></p>
 
 <div id="actions" hidden>
   <button id="patch">Patch</button>
@@ -777,6 +787,8 @@ function setText(el, text) {
 }
 
 function drawHud() {
+  // The how-to stays up for the first few seconds of a run.
+  $('hint').hidden = mode !== 'play' || game.time > 6;
   setText($('miles'), Math.floor(game.miles) + ' nm');
   setText($('wood'), 'Wood ' + game.wood);
   setText($('water'), 'Water ' + Math.floor(game.water) + '%');
@@ -916,6 +928,16 @@ labelMute();
 
 resize();
 newGame();
+$('hint').textContent = $('howto').textContent;
+
+// Coming from the landing page's Play button, go straight to sea.
+if (location.hash === '#sail') show('play');
+
+// Browsers hold sound until the first touch or key press.
+for (const type of ['pointerdown', 'pointerup', 'keydown']) {
+  window.addEventListener(type, () => { if (mode === 'play') wakeAudio(); });
+}
+
 requestAnimationFrame(frame);
 </script>
 </body>
