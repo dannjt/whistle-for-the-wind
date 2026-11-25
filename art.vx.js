@@ -194,15 +194,6 @@ sprite("log", { w: 112, h: 32 },
   poly([30, 6, 34, 0, 41, 6], { fill: "m", ink: ink(1) }),
   curve([4, 28, 30, 30, 58, 28, 92, 30, 108, 26], { stroke: "F", sw: 1.4, opacity: 0.7 }))
 
-const rock = (name, outer, inner) => sprite(name, { w: 80, h: 72 },
-  blob(outer, { fill: "none", stroke: "F", sw: 5, opacity: 0.45, smooth: 0.4 }),
-  blob(outer, { fill: "r", ink: ink(1.8), shade: { light: LIGHT, brush: 0.8 }, smooth: 0.15 }),
-  poly(inner, { fill: "t", ink: ink(0.8) }),
-  line([inner[0], inner[1], 40, 44, inner[6], inner[7]], { stroke: "q", sw: 1.6 }))
-
-rock("rock_a", [10, 34, 18, 14, 36, 8, 52, 16, 70, 24, 68, 46, 54, 62, 32, 64, 14, 52], [24, 22, 42, 16, 56, 28, 48, 42, 28, 38])
-rock("rock_b", [8, 40, 22, 26, 26, 8, 44, 18, 62, 12, 72, 34, 60, 48, 62, 62, 38, 60, 18, 62], [28, 24, 44, 28, 58, 22, 54, 44, 30, 44])
-
 // The lamp itself is drawn by the game so it can blink.
 sprite("lighthouse", { w: 110, h: 100 },
   blob([8, 52, 22, 22, 52, 12, 84, 18, 104, 46, 96, 78, 66, 92, 34, 90, 14, 76], { fill: "none", stroke: "F", sw: 6, opacity: 0.4 }),
@@ -212,22 +203,82 @@ sprite("lighthouse", { w: 110, h: 100 },
   circle(55, 50, 10, { fill: "q", ink: ink(1.2) }),
   radial(8, 55, 50, line([55, 36, 55, 27], { stroke: "q", sw: 1.4 })))
 
-// ---- Water ----
-// A tile that repeats: everything stays inside the edges.
-const swell = (x, y, len) => [
-  curve([x, y + 5, x + len * 0.3, y - 1, x + len * 0.6, y, x + len, y + 7], { stroke: "x", sw: 7, opacity: 0.85 }),
-  curve([x + 2, y + 1, x + len * 0.3, y - 5, x + len * 0.6, y - 4, x + len - 2, y + 2], { stroke: "z", sw: 3 }),
-];
-const whitecap = (x, y) => [
-  blob([x, y, x + 6, y - 4, x + 12, y - 2, x + 19, y - 5, x + 24, y, x + 16, y + 1, x + 11, y + 4, x + 6, y + 1], { fill: "f", opacity: 0.55 }),
-  curve([x + 2, y - 1, x + 9, y - 4, x + 15, y - 3, x + 22, y - 2], { stroke: "F", sw: 1.4, opacity: 0.75 }),
-  circle(x + 27, y + 3, 1, { fill: "F", opacity: 0.5 }), circle(x - 3, y + 2, 0.8, { fill: "F", opacity: 0.5 }),
-];
+// Three rocks that read differently at a glance: a spire, a split slab, a set of teeth.
+// Broken water around a rock.
+const surf = (cx, cy, rx, ry, seed) => (f) => {
+  const r = f.rng(seed);
+  return Array.from({ length: 46 }, (_, i) => {
+    const a = i / 46 * Math.PI * 2, k = 0.9 + r() * 0.22;
+    return ellipse(cx + Math.cos(a) * rx * k, cy + Math.sin(a) * ry * k, 1 + r() * 3.2, 0.8 + r() * 2,
+      { fill: "#c3d0d0", opacity: 0.25 + r() * 0.55 });
+  });
+};
+// A lit face, a shadow face and a pale ridge make each peak stand up.
+const peak = (base, tip, split) => {
+  const n = base.length / 2, pts = (i) => [base[(i % n) * 2], base[(i % n) * 2 + 1]];
+  const lit = [...tip], dim = [...tip];
+  for (let i = 0; i <= split; i++) lit.push(...pts(i));
+  for (let i = split; i <= n; i++) dim.push(...pts(i));
+  return [
+    poly(base, { fill: "#3d494e", stroke: "#05090c", sw: 2.2 }),
+    poly(lit, { fill: "#8b989a", stroke: "#05090c", sw: 0.8 }),
+    poly(dim, { fill: "#232c30", stroke: "#05090c", sw: 0.8 }),
+    line([...pts(0), ...tip, ...pts(split)], { stroke: "#d5dedd", sw: 1.2 }),
+  ];
+};
 
-sprite("water", { w: 192, h: 192 },
-  [[14, 20, 56], [110, 38, 62], [40, 70, 66], [128, 94, 50], [10, 118, 58], [86, 138, 70], [34, 172, 54], [126, 176, 52]]
-    .map(([x, y, len]) => swell(x, y, len)),
-  whitecap(48, 62), whitecap(136, 30), whitecap(100, 130))
+sprite("rock_a", { w: 80, h: 72 },
+  surf(40, 40, 31, 25, 3),
+  peak([14, 46, 24, 20, 44, 12, 60, 26, 68, 48, 50, 62, 28, 60], [38, 28], 2),
+  peak([46, 50, 56, 36, 68, 44, 66, 58, 52, 60], [58, 46], 2))
+
+sprite("rock_b", { w: 80, h: 72 },
+  surf(40, 37, 33, 24, 7),
+  peak([8, 36, 18, 18, 36, 14, 38, 32, 34, 54, 16, 52], [22, 30], 2),
+  peak([42, 16, 62, 20, 72, 38, 64, 56, 40, 56, 44, 34], [56, 32], 2),
+  curve([36, 18, 42, 30, 36, 42, 40, 56], { stroke: "#c3d0d0", sw: 2.6, opacity: 0.7 }),
+  [[14, 50], [66, 54], [58, 58]].map(([x, y]) => curve([x, y, x + 3, y + 6, x - 1, y + 11], { stroke: "#2c4a3c", sw: 2.4 })))
+
+sprite("rock_c", { w: 80, h: 72 },
+  surf(24, 28, 17, 14, 11), surf(53, 24, 16, 13, 13), surf(42, 52, 22, 15, 17),
+  peak([12, 32, 20, 14, 34, 20, 36, 36, 22, 40], [23, 22], 2),
+  peak([42, 28, 52, 10, 66, 22, 62, 36, 48, 36], [53, 19], 2),
+  peak([24, 56, 34, 38, 48, 40, 62, 56, 46, 66, 32, 66], [41, 47], 2))
+
+// ---- Water ----
+// Everything is drawn again on all sides, so the tile repeats with no seam.
+const wrapped = (fn) => [-192, 0, 192].flatMap((dx) => [-192, 0, 192].map((dy) => tf({ x: dx, y: dy }, fn())));
+
+const sea = (f) => {
+  const r = f.rng(29), deep = [], swells = [], foam = [];
+  for (let i = 0; i < 14; i++)
+    deep.push(ellipse(r() * 192, r() * 192, 18 + r() * 30, 7 + r() * 10, { fill: i % 3 ? "#0a171f" : "#173039", opacity: 0.35 }));
+  // Rows of crescent swells, jittered so no line or column shows.
+  for (let row = 0; row < 10; row++) {
+    for (let col = 0; col < 4; col++) {
+      const x = col * 48 + (row % 2) * 24 + r() * 26, y = row * 19.2 + r() * 12;
+      const len = 18 + r() * 34, h = 3 + r() * 5;
+      swells.push(path(`M${x} ${y + h} Q${x + len * 0.55} ${y - h} ${x + len} ${y + h * 0.7} Q${x + len * 0.55} ${y + h * 0.7} ${x} ${y + h} Z`,
+        { fill: "#06121a", opacity: 0.55 + r() * 0.4 }));
+      swells.push(curve([x + len * 0.08, y + h * 0.75, x + len * 0.5, y - h * 0.15, x + len * 0.92, y + h * 0.55],
+        { stroke: r() < 0.3 ? "#4a6a73" : "#2a4752", sw: 0.7 + r() * 0.9, opacity: 0.55 + r() * 0.4 }));
+    }
+  }
+  // A few ragged whitecaps with spray trailing off them.
+  for (const [x, y, len] of [[22, 34, 30], [128, 66, 22], [66, 118, 36], [150, 158, 26]]) {
+    foam.push(curve([x, y + 5, x + len * 0.3, y, x + len * 0.65, y + 1, x + len, y + 6], { stroke: "#9fb2b5", sw: 2.2, opacity: 0.75 }));
+    for (let j = 0; j < 22; j++) {
+      const t = r();
+      foam.push(ellipse(x + t * len, y + 2 + Math.abs(t - 0.5) * 6 + r() * 7, 0.5 + r() * 2.1, 0.4 + r() * 1.1,
+        { fill: j % 4 ? "#7f979c" : "#c3d0d0", opacity: 0.25 + r() * 0.5 }));
+    }
+  }
+  for (let i = 0; i < 40; i++) foam.push(circle(r() * 192, r() * 192, 0.3 + r() * 0.6, { fill: "#9fb2b5", opacity: 0.2 + r() * 0.35 }));
+  return [...deep, ...swells, ...foam];
+};
+
+// The random generator restarts for each copy, so all nine copies match.
+sprite("water", { w: 192, h: 192 }, (f) => wrapped(() => sea(f)))
 
 // The big wave: a heavy crest rolling toward the ship.
 sprite("bigwave", { w: 200, h: 60 },
@@ -237,5 +288,5 @@ sprite("bigwave", { w: 200, h: 60 },
   curve([8, 26, 50, 14, 100, 10, 150, 14, 192, 28], { stroke: "S", sw: 2.5 }),
   [[36, 54], [74, 58], [98, 52], [122, 57], [156, 50], [60, 52], [172, 44]].map(([x, y]) => circle(x, y, 1.8, { fill: "F", opacity: 0.8 })))
 
-sheet("art", ["ship", "serpent", "plank", "log", "rock_a", "rock_b", "lighthouse", "bigwave"], { pad: 8, scale: 3 })
+sheet("art", ["ship", "serpent", "plank", "log", "rock_a", "rock_b", "rock_c", "lighthouse", "bigwave"], { pad: 8, scale: 3 })
 scene("sea_preview", { w: 384, h: 192, bg: "w" }, stamp("water", 0, 0), stamp("water", 192, 0))
