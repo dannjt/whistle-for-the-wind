@@ -128,7 +128,10 @@ const TUNE = {
   leakRampSeconds: 300,
   waterPerLeak: 1.8,    // percent per second
   drain: 1.5,           // percent per second with no leaks
-  brightBurn: 4         // seconds per plank of wood
+  brightBurn: 4,        // seconds per plank of wood
+  monsterGapStart: 18,  // seconds between visits
+  monsterGapEnd: 7,
+  ramWarning: 1.8       // seconds to light the lantern
 };
 
 const canvas = document.getElementById('sea');
@@ -180,8 +183,110 @@ function newGame() {
     glow: lightSize(false),
     ship: { x: W / 2, target: W / 2 },
     planks: [],
-    plankTimer: 0.5
+    plankTimer: 0.5,
+    monster: null,
+    monsterTimer: 1
   };
+}
+
+// ---- Sea monster ----
+// Decides how bold the monster is at this distance.
+// Returns 'none', 'sighting', 'blocking' or 'ramming'.
+function monsterStage(miles) {
+  if (miles >= 2200) return 'ramming';
+  if (miles >= 1200) return 'blocking';
+  if (miles >= 500) return 'sighting';
+  return 'none';
+}
+
+function spawnMonster(stage) {
+  // Once it rams, it still blocks the way half the time.
+  const kind = stage === 'ramming' && Math.random() < 0.5 ? 'blocking' : stage;
+  const m = { kind, age: 0, hit: false, x: randomLaneX(), y: H * 0.18 };
+  if (kind === 'blocking') { m.x = game.ship.x; m.y = -64; }
+  if (kind === 'ramming') {
+    m.side = Math.random() < 0.5 ? -1 : 1;
+    m.y = shipY();
+    m.x = game.ship.x + m.side * 160;
+  }
+  game.monster = m;
+}
+
+function updateMonster(dt) {
+  const m = game.monster;
+  if (!m) {
+    game.monsterTimer -= dt;
+    if (game.monsterTimer > 0) return;
+    const stage = monsterStage(game.miles);
+    if (stage === 'none') { game.monsterTimer = 1; return; }
+    spawnMonster(stage);
+    game.monsterTimer = Math.max(TUNE.monsterGapEnd, TUNE.monsterGapStart - game.miles / 300);
+    return;
+  }
+
+  m.age += dt;
+  let gone = false;
+
+  if (m.kind === 'sighting') {
+    gone = m.age > 2.5;
+  } else if (m.kind === 'blocking') {
+    m.y += TUNE.seaSpeed * 1.2 * dt;
+    if (!m.hit && Math.abs(m.x - game.ship.x) < 48 && Math.abs(m.y - shipY()) < 56) {
+      m.hit = true;
+      addLeak();
+    }
+    gone = m.y > H + 64;
+  } else if (!m.struck) {
+    // Ramming: closes in from the side. Only a bright lantern turns it away.
+    const left = Math.max(0, 1 - m.age / TUNE.ramWarning);
+    m.x = game.ship.x + m.side * (32 + 128 * left);
+    if (left === 0) {
+      m.struck = true;
+      m.struckAt = m.age;
+      if (!game.bright) addLeak();
+      m.speed = game.bright ? 220 : 80;
+    }
+  } else {
+    m.x += m.side * m.speed * dt;
+    gone = m.age - m.struckAt > 1;
+  }
+
+  if (gone) game.monster = null;
+}
+
+function drawMonsterBody() {
+  const m = game.monster;
+  if (!m || m.kind === 'sighting') return;
+  ctx.save();
+  ctx.translate(m.x, m.y);
+  ctx.fillStyle = '#35607A';
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 34, 26, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // Coils breaking the surface behind the head.
+  for (let i = 1; i <= 3; i++) {
+    const bx = m.kind === 'ramming' ? m.side * i * 36 : Math.sin(game.time * 4 + i) * 16;
+    const by = m.kind === 'ramming' ? Math.sin(game.time * 6 + i) * 12 : -i * 28;
+    ctx.beginPath();
+    ctx.arc(bx, by, 20 - i * 4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawMonsterEyes() {
+  const m = game.monster;
+  if (!m) return;
+  const fade = m.kind === 'sighting' ? Math.max(0, Math.sin(Math.PI * m.age / 2.5)) : 1;
+  ctx.save();
+  ctx.globalAlpha = fade;
+  ctx.fillStyle = '#D8E4E4';
+  for (const dx of [-12, 12]) {
+    ctx.beginPath();
+    ctx.ellipse(m.x + dx, m.y, 5, 3, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
 }
 
 function lightSize(bright) {
@@ -245,6 +350,8 @@ function update(dt) {
     }
   }
   game.glow += (lightSize(game.bright) - game.glow) * Math.min(1, dt * 12);
+
+  updateMonster(dt);
 
   const change = game.leaks > 0 ? game.leaks * TUNE.waterPerLeak : -TUNE.drain;
   game.water = Math.max(0, Math.min(100, game.water + change * dt));
@@ -355,8 +462,10 @@ function drawHud() {
 function draw() {
   drawSea();
   game.planks.forEach(drawPlank);
+  drawMonsterBody();
   drawDarkness();
   drawShip();
+  drawMonsterEyes();
   drawHud();
 }
 
