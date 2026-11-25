@@ -6,11 +6,11 @@
 <title>Whistle for the Wind</title>
 <style>
   :root {
-    --water: #12283A;
-    --hull: #1D3A4F;
-    --foam: #D8E4E4;
-    --mist: #7F98A6;
-    --lantern: #F2A93B;
+    --water: #0B151C;
+    --hull: #18262E;
+    --foam: #BCC6C3;
+    --mist: #66767C;
+    --lantern: #D9922E;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { height: 100%; overflow: hidden; background: var(--water); color: var(--foam); }
@@ -71,7 +71,7 @@
     padding: 24px;
     text-align: center;
     overflow-y: auto;
-    background: rgba(18, 40, 58, 0.92);
+    background: rgba(7, 13, 18, 0.93);
   }
   .screen h1 { font: 400 40px/1.1 Georgia, serif; max-width: 12ch; }
   .screen p { max-width: 32ch; }
@@ -99,13 +99,13 @@
 
 <section id="title" class="screen">
   <h1>Whistle for the Wind</h1>
-  <p>Keep her afloat through the night.</p>
-  <p id="howto">Drag to steer over wood. Patch leaks. Mind your lantern.</p>
+  <p>No moon. No wind. Something under the hull.</p>
+  <p id="howto">Drag to steer. Take the wood, miss the rocks.</p>
   <button id="start" class="primary">Set sail</button>
 </section>
 
 <section id="sunk" class="screen" hidden>
-  <h1>She went under</h1>
+  <h1>The sea took her</h1>
   <p id="result"></p>
   <p id="best"></p>
   <button id="again" class="primary">Sail again</button>
@@ -117,7 +117,9 @@
 const TUNE = {
   milesPerSecond: 10,
   startWood: 3,
-  woodEvery: 1.4,       // seconds between floating planks
+  woodEvery: 3,         // seconds between floating planks
+  hazardGapStart: 4,    // seconds between obstacles
+  hazardGapEnd: 1.8,
   seaSpeed: 110,        // pixels per second
   keySpeed: 280,        // pixels per second with arrow keys
   laneWidth: 560,       // widest play area, so big screens are not easier
@@ -183,6 +185,9 @@ function newGame() {
     glow: lightSize(false),
     ship: { x: W / 2, target: W / 2 },
     planks: [],
+    hazards: [],
+    hazardTimer: 5,
+    shake: 0,
     plankTimer: 0.5,
     monster: null,
     monsterTimer: 1
@@ -259,16 +264,28 @@ function drawMonsterBody() {
   if (!m || m.kind === 'sighting') return;
   ctx.save();
   ctx.translate(m.x, m.y);
-  ctx.fillStyle = '#35607A';
-  ctx.beginPath();
-  ctx.ellipse(0, 0, 34, 26, 0, 0, Math.PI * 2);
-  ctx.fill();
-  // Coils breaking the surface behind the head.
-  for (let i = 1; i <= 3; i++) {
-    const bx = m.kind === 'ramming' ? m.side * i * 36 : Math.sin(game.time * 4 + i) * 16;
-    const by = m.kind === 'ramming' ? Math.sin(game.time * 6 + i) * 12 : -i * 28;
+  ctx.fillStyle = '#2C4A45';
+  ctx.strokeStyle = '#0F201E';
+  ctx.lineWidth = 2;
+  // Coils with a spine ridge trail behind the head.
+  for (let i = 4; i >= 1; i--) {
+    const bx = m.kind === 'ramming' ? m.side * i * 30 : Math.sin(game.time * 4 + i) * 16;
+    const by = m.kind === 'ramming' ? Math.sin(game.time * 6 + i) * 12 : -i * 24;
+    const r = 22 - i * 3;
     ctx.beginPath();
-    ctx.arc(bx, by, 20 - i * 4, 0, Math.PI * 2);
+    ctx.arc(bx, by, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    polygon([[bx - 3, by - r + 3], [bx, by - r - 10], [bx + 4, by - r + 3]]);
+    ctx.fill();
+  }
+  polygon([[-32, -8], [-20, -26], [-8, -18], [8, -18], [20, -26], [32, -8], [22, 18], [0, 34], [-22, 18]]);
+  ctx.fill();
+  ctx.stroke();
+  // Teeth
+  ctx.fillStyle = '#BCC6C3';
+  for (const x of [-14, -6, 2, 10]) {
+    polygon([[x, 14], [x + 4, 14], [x + 2, 23]]);
     ctx.fill();
   }
   ctx.restore();
@@ -280,21 +297,70 @@ function drawMonsterEyes() {
   const fade = m.kind === 'sighting' ? Math.max(0, Math.sin(Math.PI * m.age / 2.5)) : 1;
   ctx.save();
   ctx.globalAlpha = fade;
-  ctx.fillStyle = '#D8E4E4';
-  for (const dx of [-12, 12]) {
-    ctx.beginPath();
-    ctx.ellipse(m.x + dx, m.y, 5, 3, 0, 0, Math.PI * 2);
-    ctx.fill();
-  }
+  ctx.translate(m.x, m.y);
+  ctx.fillStyle = '#C9DCC0';
+  polygon([[-18, -6], [-6, -2], [-15, 1]]);
+  ctx.fill();
+  polygon([[18, -6], [6, -2], [15, 1]]);
+  ctx.fill();
   ctx.restore();
 }
 
+// How far the lantern throws its beam.
 function lightSize(bright) {
-  return Math.min(W, H) * (bright ? 0.85 : 0.5);
+  return bright ? Math.max(340, H * 0.78) : Math.max(200, H * 0.42);
 }
 
 function addLeak() {
   game.leaks += 1;
+  game.shake = 0.3;
+  if (navigator.vibrate) navigator.vibrate(60);
+}
+
+// ---- Obstacles ----
+function jagged(rx, ry) {
+  const points = [];
+  for (let i = 0; i < 11; i++) {
+    const a = i / 11 * Math.PI * 2;
+    const k = 0.75 + Math.random() * 0.4;
+    points.push([Math.cos(a) * rx * k, Math.sin(a) * ry * k]);
+  }
+  return points;
+}
+
+function spawnHazard() {
+  const roll = Math.random();
+  let h;
+  if (game.miles >= 800 && roll < 0.12) {
+    const side = Math.random() < 0.5 ? -1 : 1;
+    h = { type: 'lighthouse', hw: 40, hh: 36, x: side < 0 ? lane.left + 44 : lane.right - 44 };
+    h.shape = jagged(48, 42);
+  } else if (roll < 0.45) {
+    h = { type: 'log', hw: 50, hh: 11, x: randomLaneX() };
+  } else {
+    const r = 20 + Math.random() * 14;
+    h = { type: 'rock', hw: r * 0.85, hh: r * 0.7, x: randomLaneX(), shape: jagged(r, r * 0.85) };
+  }
+  h.y = -60;
+  game.hazards.push(h);
+}
+
+function updateHazards(dt) {
+  game.hazardTimer -= dt;
+  if (game.hazardTimer <= 0) {
+    const ramp = Math.min(1, game.time / TUNE.leakRampSeconds);
+    game.hazardTimer = TUNE.hazardGapStart + (TUNE.hazardGapEnd - TUNE.hazardGapStart) * ramp;
+    spawnHazard();
+  }
+  for (const h of game.hazards) {
+    h.y += TUNE.seaSpeed * dt;
+    // The ship is about 36 wide and 80 long.
+    if (!h.hit && Math.abs(h.x - game.ship.x) < h.hw + 14 && Math.abs(h.y - shipY()) < h.hh + 34) {
+      h.hit = true;
+      addLeak();
+    }
+  }
+  game.hazards = game.hazards.filter(h => h.y < H + 80);
 }
 
 function patch() {
@@ -351,7 +417,10 @@ function update(dt) {
   }
   game.glow += (lightSize(game.bright) - game.glow) * Math.min(1, dt * 12);
 
+
+  updateHazards(dt);
   updateMonster(dt);
+  game.shake = Math.max(0, game.shake - dt);
 
   const change = game.leaks > 0 ? game.leaks * TUNE.waterPerLeak : -TUNE.drain;
   game.water = Math.max(0, Math.min(100, game.water + change * dt));
@@ -359,19 +428,29 @@ function update(dt) {
 }
 
 // ---- Drawing ----
+function polygon(points) {
+  ctx.beginPath();
+  points.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+  ctx.closePath();
+}
+
 function drawSea() {
-  ctx.fillStyle = '#12283A';
-  ctx.fillRect(0, 0, W, H);
-  ctx.strokeStyle = 'rgba(127, 152, 166, 0.35)';
-  ctx.lineWidth = 2;
-  const gap = 64;
-  const offset = (game.time * TUNE.seaSpeed) % (gap * 2);
-  let row = 0;
-  for (let y = -gap * 2 + offset; y < H + gap; y += gap, row++) {
-    for (let x = (row % 2) * 48; x < W; x += 96) {
-      ctx.beginPath();
-      ctx.arc(x + 24, y, 16, 0.2 * Math.PI, 0.8 * Math.PI);
-      ctx.stroke();
+  ctx.fillStyle = '#10222C';
+  ctx.fillRect(-8, -8, W + 16, H + 16);
+  // Two layers of swell moving at different speeds give the water depth.
+  for (const [gap, speed, color, width] of [[96, 0.6, '#081219', 10], [56, 1, 'rgba(130, 156, 162, 0.28)', 1.5]]) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    const offset = (game.time * TUNE.seaSpeed * speed) % (gap * 2);
+    let row = 0;
+    for (let y = -gap * 2 + offset; y < H + gap; y += gap, row++) {
+      for (let x = (row % 2) * gap - gap; x < W + gap; x += gap * 2) {
+        const sway = Math.sin(game.time + row * 1.7) * 6;
+        ctx.beginPath();
+        ctx.moveTo(x + sway, y);
+        ctx.quadraticCurveTo(x + sway + gap * 0.4, y + 12, x + sway + gap * 0.9, y - 2);
+        ctx.stroke();
+      }
     }
   }
 }
@@ -380,21 +459,145 @@ function drawPlank(plank) {
   ctx.save();
   ctx.translate(plank.x, plank.y);
   ctx.rotate(plank.tilt);
-  ctx.fillStyle = '#B98A4E';
-  ctx.fillRect(-16, -4, 32, 8);
+  polygon([[-18, -4], [14, -5], [18, -1], [15, 5], [-16, 4], [-14, 0]]);
+  ctx.fillStyle = '#9A774A';
+  ctx.fill();
+  ctx.strokeStyle = '#4E3A22';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(-12, -1);
+  ctx.lineTo(10, -2);
+  ctx.moveTo(-8, 2);
+  ctx.lineTo(12, 2);
+  ctx.stroke();
   ctx.restore();
 }
 
-// The lantern is the only light: everything past its circle falls to dark.
+function drawRock(shape) {
+  ctx.strokeStyle = 'rgba(188, 198, 195, 0.7)';
+  ctx.lineWidth = 6;
+  polygon(shape);
+  ctx.stroke();
+  ctx.fillStyle = '#333D41';
+  ctx.fill();
+  // A smaller offset face reads as height.
+  polygon(shape.map(([x, y]) => [x * 0.6 - 3, y * 0.6 - 5]));
+  ctx.fillStyle = '#4B575B';
+  ctx.fill();
+}
+
+function drawHazard(h) {
+  ctx.save();
+  ctx.translate(h.x, h.y);
+  if (h.type === 'log') {
+    ctx.fillStyle = '#4A3423';
+    ctx.fillRect(-50, -11, 100, 22);
+    ctx.strokeStyle = '#24180F';
+    ctx.lineWidth = 2;
+    for (let x = -40; x < 44; x += 14) {
+      ctx.beginPath();
+      ctx.moveTo(x, -8);
+      ctx.lineTo(x + 8, -3);
+      ctx.moveTo(x + 2, 5);
+      ctx.lineTo(x + 12, 7);
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#7C5E40';
+    ctx.beginPath();
+    ctx.ellipse(50, 0, 6, 11, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  } else {
+    drawRock(h.shape);
+    if (h.type === 'lighthouse') {
+      ctx.fillStyle = '#8B9492';
+      ctx.beginPath();
+      ctx.arc(0, -4, 18, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#2A3236';
+      ctx.beginPath();
+      ctx.arc(0, -4, 11, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
+// Lighthouse lamps show through the dark, so there is some warning.
+function drawLamps() {
+  const on = Math.sin(game.time * 3) > -0.3;
+  ctx.fillStyle = on ? '#D9922E' : '#5A4527';
+  for (const h of game.hazards) {
+    if (h.type !== 'lighthouse') continue;
+    ctx.beginPath();
+    ctx.arc(h.x, h.y - 4, 5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+// The lantern throws a cone off the bow. Everything outside it is nearly black.
+const shadow = document.createElement('canvas');
+const sctx = shadow.getContext('2d');
+
 function drawDarkness() {
-  const x = game.ship.x, y = shipY(), r = game.glow;
-  const flicker = 1 + Math.sin(game.time * 9) * 0.015;
-  const shade = ctx.createRadialGradient(x, y, 0, x, y, r * flicker);
-  shade.addColorStop(0, 'rgba(242, 169, 59, 0.22)');
-  shade.addColorStop(0.55, 'rgba(242, 169, 59, 0.06)');
-  shade.addColorStop(1, 'rgba(4, 12, 20, 0.9)');
-  ctx.fillStyle = shade;
-  ctx.fillRect(0, 0, W, H);
+  if (shadow.width !== canvas.width || shadow.height !== canvas.height) {
+    shadow.width = canvas.width;
+    shadow.height = canvas.height;
+  }
+  sctx.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0);
+  sctx.globalCompositeOperation = 'source-over';
+  sctx.clearRect(0, 0, W, H);
+  sctx.fillStyle = 'rgba(2, 6, 9, 0.93)';
+  sctx.fillRect(0, 0, W, H);
+  sctx.globalCompositeOperation = 'destination-out';
+
+  const x = game.ship.x, y = shipY() - 30;
+  const r = game.glow * (1 + Math.sin(game.time * 9) * 0.012);
+  const half = game.bright ? 0.6 : 0.45;   // radians either side of dead ahead
+
+  // Three nested wedges soften the edges of the beam.
+  for (const spread of [1.25, 1.1, 0.95]) {
+    const beam = sctx.createRadialGradient(x, y, 0, x, y, r);
+    beam.addColorStop(0, 'rgba(0, 0, 0, 0.7)');
+    beam.addColorStop(0.7, 'rgba(0, 0, 0, 0.55)');
+    beam.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    sctx.fillStyle = beam;
+    sctx.beginPath();
+    sctx.moveTo(x, y);
+    sctx.arc(x, y, r, -Math.PI / 2 - half * spread, -Math.PI / 2 + half * spread);
+    sctx.closePath();
+    sctx.fill();
+  }
+  // A little spill around the deck so the ship stays readable.
+  const deck = sctx.createRadialGradient(x, shipY(), 0, x, shipY(), 70);
+  deck.addColorStop(0, 'rgba(0, 0, 0, 0.85)');
+  deck.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  sctx.fillStyle = deck;
+  sctx.fillRect(x - 70, shipY() - 70, 140, 140);
+  ctx.drawImage(shadow, 0, 0, W, H);
+
+  const warm = ctx.createRadialGradient(x, y, 0, x, y, r);
+  warm.addColorStop(0, 'rgba(217, 146, 46, 0.2)');
+  warm.addColorStop(1, 'rgba(217, 146, 46, 0)');
+  ctx.fillStyle = warm;
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  ctx.arc(x, y, r, -Math.PI / 2 - half, -Math.PI / 2 + half);
+  ctx.closePath();
+  ctx.fill();
+}
+
+function drawRain() {
+  ctx.strokeStyle = 'rgba(188, 198, 195, 0.16)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let i = 0; i < 70; i++) {
+    const x = (i * 97 + game.time * 60) % (W + 40) - 20;
+    const y = (i * 173 + game.time * 620) % (H + 40) - 20;
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + 2, y + 16);
+  }
+  ctx.stroke();
 }
 
 function hullPath() {
@@ -408,25 +611,47 @@ function hullPath() {
 function drawShip() {
   ctx.save();
   ctx.translate(game.ship.x, shipY());
+  ctx.rotate(Math.max(-0.2, Math.min(0.2, (game.ship.target - game.ship.x) * 0.006)));
   hullPath();
-  ctx.fillStyle = '#1D3A4F';
+  ctx.fillStyle = '#3B2C1F';
   ctx.fill();
 
-  // Water on deck rises from the stern. This is the health bar.
   ctx.save();
   hullPath();
   ctx.clip();
+  ctx.strokeStyle = '#23190F';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let x = -18; x <= 18; x += 6) { ctx.moveTo(x, -44); ctx.lineTo(x, 36); }
+  ctx.stroke();
+  // Water on deck rises from the stern. This is the health bar.
   const depth = 80 * game.water / 100;
-  ctx.fillStyle = 'rgba(216, 228, 228, 0.55)';
+  ctx.fillStyle = 'rgba(150, 182, 190, 0.6)';
   ctx.fillRect(-28, 36 - depth, 56, depth);
   ctx.restore();
 
   hullPath();
-  ctx.strokeStyle = '#D8E4E4';
-  ctx.lineWidth = 2;
+  ctx.strokeStyle = '#8D8272';
+  ctx.lineWidth = 3;
   ctx.stroke();
 
+  // Yard, mast and stern rail.
+  ctx.strokeStyle = '#1A120B';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(-24, 6);
+  ctx.lineTo(24, 6);
+  ctx.moveTo(-18, 28);
+  ctx.lineTo(18, 28);
+  ctx.stroke();
+  ctx.fillStyle = '#1A120B';
+  ctx.beginPath();
+  ctx.arc(0, 6, 5, 0, Math.PI * 2);
+  ctx.fill();
+
   // One jagged crack per leak.
+  ctx.strokeStyle = '#BCC6C3';
+  ctx.lineWidth = 2;
   for (let i = 0; i < Math.min(game.leaks, 6); i++) {
     const side = i % 2 ? 1 : -1;
     const y = -12 + Math.floor(i / 2) * 16;
@@ -438,9 +663,10 @@ function drawShip() {
     ctx.stroke();
   }
 
-  ctx.fillStyle = '#F2A93B';
+  // Lantern on the bow.
+  ctx.fillStyle = '#D9922E';
   ctx.beginPath();
-  ctx.arc(0, 0, game.bright ? 8 : 5, 0, Math.PI * 2);
+  ctx.arc(0, -30, game.bright ? 6 : 4, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 }
@@ -460,12 +686,20 @@ function drawHud() {
 }
 
 function draw() {
+  ctx.save();
+  if (game.shake > 0 && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    ctx.translate((Math.random() - 0.5) * 8, (Math.random() - 0.5) * 8);
+  }
   drawSea();
   game.planks.forEach(drawPlank);
+  game.hazards.forEach(drawHazard);
   drawMonsterBody();
   drawDarkness();
+  drawLamps();
   drawShip();
   drawMonsterEyes();
+  drawRain();
+  ctx.restore();
   drawHud();
 }
 
@@ -561,7 +795,7 @@ $('copy').addEventListener('click', copyMiles);
 $('patch').addEventListener('click', patch);
 $('lantern').addEventListener('click', toggleLantern);
 if (matchMedia('(pointer: fine)').matches) {
-  $('howto').textContent = 'Arrow keys steer over wood. Space patches leaks. L works the lantern.';
+  $('howto').textContent = 'Arrow keys steer. Space patches. L works the lantern.';
 }
 
 resize();
