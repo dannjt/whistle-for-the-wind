@@ -124,9 +124,9 @@ const TUNE = {
   seaSpeed: 110,        // pixels per second
   keySpeed: 280,        // pixels per second with arrow keys
   laneWidth: 560,       // widest play area, so big screens are not easier
-  patchCost: 2,
-  firstLeak: 8,         // seconds
-  leakGapStart: 14,
+  patchCost: 1,
+  firstLeak: 12,        // seconds
+  leakGapStart: 18,
   leakGapEnd: 6,
   leakRampSeconds: 300,
   waterPerLeak: 1.8,    // percent per second
@@ -699,7 +699,7 @@ function drawHud() {
   setText($('miles'), Math.floor(game.miles) + ' nm');
   setText($('wood'), 'Wood ' + game.wood);
   setText($('water'), 'Water ' + Math.floor(game.water) + '%');
-  setText($('patch'), game.leaks ? 'Patch ' + game.leaks + ' (2 wood)' : 'No leaks');
+  setText($('patch'), game.leaks ? 'Patch ' + game.leaks + ' (' + TUNE.patchCost + ' wood)' : 'No leaks');
   setText($('lantern'), game.bright ? 'Lantern bright' : 'Lantern dim');
   $('patch').disabled = game.leaks === 0 || game.wood < TUNE.patchCost;
   $('lantern').disabled = !game.bright && game.wood < 1;
