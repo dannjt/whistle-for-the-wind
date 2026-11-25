@@ -117,7 +117,8 @@
 const TUNE = {
   milesPerSecond: 10,
   startWood: 3,
-  woodEvery: 3,         // seconds between floating planks
+  woodGap: [2, 4],      // seconds between planks, random in this range
+  woodGapEnd: [3, 5],   // where the range has crept to late in a run
   hazardGapStart: 4,    // seconds between obstacles
   hazardGapEnd: 1.8,
   seaSpeed: 110,        // pixels per second
@@ -388,7 +389,10 @@ function update(dt) {
 
   game.plankTimer -= dt;
   if (game.plankTimer <= 0) {
-    game.plankTimer = TUNE.woodEvery;
+    const late = Math.min(1, game.time / TUNE.leakRampSeconds);
+    const low = TUNE.woodGap[0] + (TUNE.woodGapEnd[0] - TUNE.woodGap[0]) * late;
+    const high = TUNE.woodGap[1] + (TUNE.woodGapEnd[1] - TUNE.woodGap[1]) * late;
+    game.plankTimer = low + Math.random() * (high - low);
     game.planks.push({ x: randomLaneX(), y: -20, tilt: Math.random() * Math.PI });
   }
   for (const plank of game.planks) {
@@ -574,6 +578,20 @@ function drawDarkness() {
   deck.addColorStop(1, 'rgba(0, 0, 0, 0)');
   sctx.fillStyle = deck;
   sctx.fillRect(x - 70, shipY() - 70, 140, 140);
+  // Each lighthouse sweeps its own beam and briefly shows what is around it.
+  for (const h of game.hazards) {
+    if (h.type !== 'lighthouse') continue;
+    const angle = game.time * 1.6 + h.x;
+    const sweep = sctx.createRadialGradient(h.x, h.y, 0, h.x, h.y, 240);
+    sweep.addColorStop(0, 'rgba(0, 0, 0, 0.9)');
+    sweep.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    sctx.fillStyle = sweep;
+    sctx.beginPath();
+    sctx.moveTo(h.x, h.y);
+    sctx.arc(h.x, h.y, 240, angle - 0.28, angle + 0.28);
+    sctx.closePath();
+    sctx.fill();
+  }
   ctx.drawImage(shadow, 0, 0, W, H);
 
   const warm = ctx.createRadialGradient(x, y, 0, x, y, r);
