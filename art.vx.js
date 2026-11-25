@@ -17,44 +17,167 @@ ramps("xwzfF");
 
 const ink = (w) => ({ c: "k", w, light: LIGHT, wobble: 0.4 });
 
-// ---- Ship, bow up. The deck stays clear so water and leaks can show. ----
-const HULL = [32, 4, 46, 22, 53, 52, 52, 86, 46, 106, 32, 109, 18, 106, 12, 86, 11, 52, 18, 22];
-const DECK = [32, 12, 42, 28, 47, 54, 46, 85, 41, 100, 23, 100, 18, 85, 17, 54, 22, 28];
+// ---- Boat and serpent: look A ----
+pal({
+  k: "#05090c",                                                   // outline
+  s0: "#081015", s1: "#0e1a21", s2: "#172830", s3: "#2a414a",     // sea
+  foam: "#a9bdbd",
+  w0: "#1c1613", w1: "#33271f", w2: "#574536", w3: "#8a755c",     // drowned timber
+  rail: "#b6a489",
+  c0: "#5d6260", c1: "#92958c", c2: "#c3c2b2",                    // old canvas
+  g0: "#16302c", g1: "#2c544a", g2: "#47796a", g3: "#79a592",     // serpent hide
+  b0: "#8d8a72", b1: "#d6d1b4",                                   // bone
+  amber: "#ffb547", red: "#ff4a32",
+})
 
-sprite("ship", { w: 64, h: 114 },
-  blob(HULL, { fill: "m", ink: ink(2.2), shade: { light: LIGHT, brush: 0.5 } }),
-  blob(DECK, { fill: "n", ink: ink(0.7) }),
-  clip(blob(DECK, "k"),
-    Array.from({ length: 7 }, (_, i) => line([20 + i * 4, 10, 20 + i * 4, 104], { stroke: "d", sw: 0.6 })),
-    Array.from({ length: 12 }, (_, i) => line([20 + (i % 7) * 4, 24 + (i * 31) % 70, 24 + (i % 7) * 4, 24 + (i * 31) % 70], { stroke: "d", sw: 0.7 }))),
-  sym(32, Array.from({ length: 6 }, (_, i) => line([13, 34 + i * 11, 18, 34 + i * 11], { stroke: "l", sw: 1.4 }))),
-  // small torn sail furled near the stern
-  blob([15, 88, 24, 86, 32, 89, 41, 85, 49, 88, 45, 92, 40, 90, 37, 95, 33, 91, 25, 93, 22, 90, 18, 93], { fill: "s", ink: ink(0.8), shade: { light: LIGHT } }),
-  line([12, 88, 52, 88], { stroke: "d", sw: 2.2 }),
-  circle(32, 88, 3, { fill: "m", ink: ink(1) }),
-  line([32, 12, 32, 1], { stroke: "d", sw: 2.2 }),
-  circle(32, 19, 4.5, { fill: "y", ink: ink(1), glow: { r: 5, color: "y" } }),
-  circle(32, 19, 1.8, "Y"))
+const BOAT_HULL = "M24 3 C31 10 40 22 41 40 C42 56 39 70 34 80 Q24 84 14 80 C9 70 6 56 7 40 C8 22 17 10 24 3 Z"
+const BOAT_DECK = "M24 10 C29 16 36 27 36.5 41 C37 55 35 67 31 76 Q24 78.5 17 76 C13 67 11 55 11.5 41 C12 27 19 16 24 10 Z"
 
-// ---- Serpent: head snout down, coils drawn separately so they can writhe ----
-const HEAD = [50, 94, 35, 82, 26, 62, 16, 42, 27, 36, 20, 14, 37, 29, 50, 24, 63, 29, 80, 14, 73, 36, 84, 42, 74, 62, 65, 82];
+sprite("ship", { w: 48, h: 86 },
+  // broken water hugging the hull
+  curve([24, 1, 14, 11, 6, 27, 4, 46, 6, 64], { stroke: "foam", sw: 1.4, opacity: 0.45 }),
+  curve([24, 1, 34, 11, 42, 27, 44, 46, 42, 64], { stroke: "foam", sw: 1.4, opacity: 0.3 }),
+  tf({ x: 0, y: 0, },
+    path(BOAT_HULL, { fill: "rail", stroke: "k", sw: 2 }),
+    clip(path(BOAT_HULL, "k"), rect(27, 0, 24, 86, { fill: "w3" })),
+    path(BOAT_DECK, { fill: "w1", stroke: "k", sw: 1 }),
+    clip(path(BOAT_DECK, "k"),
+      [15, 19.5, 24, 28.5, 33].map((x) => line([x, 8, x, 80], { stroke: "w0", sw: 0.9 })),
+      rect(30, 8, 10, 72, { fill: "k", opacity: 0.35 }),
+      // thwarts
+      [27, 58].map((y) => rect(9, y, 30, 3.6, { fill: "w2", stroke: "k", sw: 0.7 })),
+      // stove-in planking
+      poly([12, 49, 17, 51, 15, 53, 19, 56, 12, 56], "k")),
+    // iron-shod stem and harpoon
+    line([24, 17, 24, 3], { stroke: "k", sw: 2.6 }),
+    line([24, 17, 24, 3], { stroke: "c2", sw: 1 }),
+    poly([24, 0.5, 26.6, 6.5, 24, 5, 21.4, 6.5], { fill: "b1", stroke: "k", sw: 0.8 })),
+  tf({ x: 7.2, y: 26, scale: 0.7, origin: [0, 0] },
+  // sail shadow, then the torn square sail bellied toward the bow
+  path("M4 49 Q24 36 46 49 L42 50 L36 46 L31 49 L24 44 L17 49 L10 47 Z", { fill: "k", opacity: 0.45 }),
+  path("M2 44 C5 32 13 25 24 25 C35 25 43 32 46 44 L42 42 L40.5 46 L38 39.5 C34 36 30 35 27 35.5 L26 39 L23 35.5 C18 35.5 14 37 11 40 L9 47 L6.5 42 L4 45 Z",
+    { fill: "c1", stroke: "k", sw: 1.2 }),
+  path("M5 39.5 C9 31 15 27 23 26.8 C16 30 12 34 10 39 L7.5 40 Z", { fill: "c2" }),
+  path("M33 28 C39 31 43 37 45 42.5 L42 41 L40.8 43.5 C39 37 37 32 33 28 Z", { fill: "c0" }),
+  [14, 34].map((x) => curve([x, 37, x + (x < 24 ? 1 : -1), 31, 24 + (x - 24) * 0.5, 26.5], { stroke: "c0", sw: 0.9 })),
+  curve([8, 37, 15, 31.5, 24, 30, 33, 31.5, 40, 37], { stroke: "c0", sw: 0.7, dash: [2, 1.6] }),
+  poly([27, 27.5, 32, 29.5, 30, 31, 33, 34.5, 29, 33.5, 27.5, 35, 27, 31], { fill: "w0", stroke: "k", sw: 0.5 }),   // rips
+  poly([12, 33, 15.5, 34, 13, 36.5], "w0"),
+  // yard and mast
+  line([3, 43, 24, 40.5, 45, 43], { stroke: "k", sw: 3.6 }),
+  line([3, 43, 24, 40.5, 45, 43], { stroke: "w2", sw: 1.8 }),
+  circle(24, 40.5, 3, { fill: "w3", stroke: "k", sw: 1.2 })),
+  // hooded helmsman on the tiller
+  line([24, 70, 24, 84], { stroke: "k", sw: 3 }),
+  line([24, 70, 24, 84], { stroke: "w3", sw: 1.4 }),
+  path("M16.5 71 C17 65 20 63.5 24 63.5 C28 63.5 31 65 31.5 71 L28 69.5 L27 74.5 L24 72.5 L21 75 L20 69.5 Z", { fill: "s3", stroke: "k", sw: 1.1 }),
+  path("M24 61.5 C28 64 28 69 24 70 C20 69 20 64 24 61.5 Z", { fill: "s2", stroke: "k", sw: 0.9 }),
+  line([18.5, 68, 21, 65.5], { stroke: "c0", sw: 0.9 }),
+  // bow lantern: the only warm thing out here
+  circle(24, 15, 8, { fill: rad([["#ffb54799", 0], ["#ffb54700", 1]]) }),
+  rect(21.8, 12.8, 4.4, 4.4, { fill: "amber", stroke: "k", sw: 1, r: 1 }),
+  circle(24, 15, 1, "#fff2c8"))
 
-sprite("serpent", { w: 100, h: 100 },
-  blob(HEAD, { fill: "b", ink: ink(2.2), shade: { light: LIGHT, rim: "e", brush: 0.6 }, smooth: 0.5 }),
-  sym(50, blob([24, 43, 36, 41, 46, 52, 40, 56, 29, 50], { fill: "c", ink: ink(1) })),
-  blob([45, 42, 50, 32, 55, 42, 53, 70, 50, 80, 47, 70], { fill: "c", ink: ink(0.7) }),
-  poly([46, 29, 50, 8, 54, 29], { fill: "a", ink: ink(1) }),
-  sym(50, [[31, 62], [35, 70], [40, 63], [44, 73], [32, 54], [40, 33], [33, 34]].map(([x, y]) =>
-    curve([x - 3, y, x, y + 3, x + 3, y], { stroke: "a", sw: 0.9 }))),
-  sym(50, blob([28, 46, 36, 48, 42, 54, 34, 53], { fill: "g", glow: { r: 4, color: "g" } }),
-    ellipse(36, 51, 0.8, 2.2, "k")),
-  sym(50, ellipse(45, 80, 1.4, 2.4, "k")),
-  sym(50, [[31, 74], [35, 79], [40, 85]].map(([x, y]) => poly([x, y, x - 6, y + 9, x + 3, y + 3], { fill: "S", ink: ink(0.5) }))))
+// ---------------- SERPENT (80 x 160, head down) ----------------
+// spine of the animal: u = 0 tail tip, u = 1 neck
+const spineX = (u) => 40 + Math.sin(u * Math.PI * 2.6 + 0.55 * Math.PI) * 19 * (1 - Math.pow(u, 4))
+const spineY = (u) => 5 + u * 117
+const girth = (u) => u < 0.6 ? 0.6 + 9.4 * Math.pow(u / 0.6, 0.8) : 10 - 2.2 * Math.sin((u - 0.6) / 0.4 * Math.PI / 2)
+const SEGMENTS = 48
+const spineFrame = (u) => {
+  const e = 0.002
+  const dx = spineX(u + e) - spineX(u - e), dy = spineY(u + e) - spineY(u - e)
+  const l = Math.hypot(dx, dy)
+  return { x: spineX(u), y: spineY(u), tx: dx / l, ty: dy / l, nx: dy / l, ny: -dx / l }   // n points to +x
+}
+// a ribbon along the spine between offsets a and b (fractions of girth, -1 left .. 1 right)
+const ribbon = (a, b) => {
+  const L = [], R = []
+  for (let i = 0; i <= SEGMENTS; i++) {
+    const u = i / SEGMENTS, f = spineFrame(u), r = girth(u)
+    L.push([f.x + f.nx * r * a, f.y + f.ny * r * a])
+    R.push([f.x + f.nx * r * b, f.y + f.ny * r * b])
+  }
+  return L.concat(R.reverse()).flat()
+}
+const along = (u, side, out = 0) => {
+  const f = spineFrame(u), r = girth(u)
+  return [f.x + f.nx * (r * side + out), f.y + f.ny * (r * side + out)]
+}
 
-sprite("coil", { w: 52, h: 52 },
-  poly([21, 12, 26, 0, 31, 12], { fill: "a", ink: ink(1) }),
-  circle(26, 28, 20, { fill: "b", ink: ink(1.8), shade: { light: LIGHT, rim: "e", brush: 0.6 } }),
-  [[18, 24], [34, 24], [26, 32], [18, 38], [34, 38]].map(([x, y]) => curve([x - 5, y, x, y + 5, x + 5, y], { stroke: "a", sw: 1.1 })))
+// side fins: ragged webbing that sweeps back toward the tail
+const fin = (u, s, len) => {
+  const p0 = along(u + 0.045, s * 0.8), p1 = along(u - 0.01, s, s * len), p2 = along(u - 0.045, s, s * len * 0.45),
+    p3 = along(u - 0.085, s, s * len * 0.75), p4 = along(u - 0.05, s * 0.8)
+  return [
+    poly([...p0, ...p1, ...p2, ...p3, ...p4], { fill: "g0", stroke: "k", sw: 1.2 }),
+    line([...p0, ...p1], { stroke: "g2", sw: 1 }),
+    line([...p4, ...p3], { stroke: "g2", sw: 0.8 }),
+  ]
+}
+
+// dorsal spines, tips raked toward the tail
+const spikes = Array.from({ length: 14 }, (_, i) => {
+  const u = 0.12 + i * 0.062, f = spineFrame(u), r = girth(u)
+  const h = r * 0.95, w = r * 0.3
+  const bx = f.x + f.tx * h * 0.35, by = f.y + f.ty * h * 0.35
+  const tip = [f.x - f.tx * h * 0.75, f.y - f.ty * h * 0.75]
+  return [
+    poly([bx, by, f.x + f.nx * w, f.y + f.ny * w, ...tip], { fill: "b0", stroke: "k", sw: 0.8 }),
+    poly([bx, by, f.x - f.nx * w, f.y - f.ny * w, ...tip], { fill: "b1", stroke: "k", sw: 0.8 }),
+  ]
+})
+
+const SERPENT_HEAD = "M31 118 C25 121 23 128 27 133 C31 138 32 146 35 153 Q40 159 45 153 C48 146 49 138 53 133 C57 128 55 121 49 118 Q40 114 31 118 Z"
+
+sprite("serpent", { w: 96, h: 160 },
+  tf({ x: 8, y: 0 },
+  // the shape of it under the surface, and the water it tears up
+  tf({ x: 4, y: 3 }, poly(ribbon(-1.5, 1.5), { fill: "k", opacity: 0.4, blur: 2.5 })),
+  [[0.42, -1], [0.62, 1], [0.8, -1], [0.24, 1]].map(([u, s]) =>
+    curve([...along(u + 0.07, s, s * 3), ...along(u, s, s * 6), ...along(u - 0.08, s, s * 5)], { stroke: "foam", sw: 1.3, opacity: 0.5 })),
+  fin(0.69, -1, 15), fin(0.76, 1, 17), fin(0.43, -1, 12), fin(0.43, 1, 12),
+  // tail fluke
+  poly([...along(0.09, 0), spineX(0) - 8, 3, spineX(0) - 1, 7, spineX(0) + 3, 0, spineX(0) + 3, 9], { fill: "g1", stroke: "k", sw: 1.2 }),
+  // body
+  poly(ribbon(-1, 1), { fill: "g1", stroke: "k", sw: 2.4, join: "round" }),
+  poly(ribbon(-1, 1), { fill: "g1" }),
+  poly(ribbon(-0.82, -0.2), { fill: "g2" }),
+  poly(ribbon(0.38, 1), { fill: "g0" }),
+  poly(ribbon(-0.84, -0.64), { fill: "g3", opacity: 0.8 }),
+  // scale bands
+  Array.from({ length: 19 }, (_, i) => {
+    const u = 0.14 + i * 0.045
+    return curve([...along(u, -0.85), ...along(u + 0.022, 0), ...along(u, 0.85)], { stroke: "k", sw: 0.8, opacity: 0.45 })
+  }),
+  spikes,
+  // frill and horns swept back from the skull
+  sym(40,
+    poly([31, 121, 12, 112, 20, 122, 11, 124, 21, 128, 15, 134, 28, 132], { fill: "g0", stroke: "k", sw: 1.2 }),
+    line([29, 123, 13, 113], { stroke: "g3", sw: 0.9 }),
+    line([29, 127, 13, 124], { stroke: "g3", sw: 0.9 }),
+    line([29, 130, 17, 133], { stroke: "g3", sw: 0.9 })),
+  sym(40, path("M33 125 C28 119 23 112 24 102 C28 111 33 115 38 121 Z", { fill: "b1", stroke: "k", sw: 1.1 })),
+  // teeth overhanging the jaw line
+  sym(40,
+    [[28, 134.5, 21.5, 137], [31, 140, 25.5, 144], [33, 146, 28.5, 151], [35.5, 152, 33, 159]].map(([x, y, tx, ty]) =>
+      poly([x + 1, y - 2.5, tx, ty, x + 2, y + 2], { fill: "b1", stroke: "k", sw: 0.8 }))),
+  // skull
+  path(SERPENT_HEAD, { fill: "g1", stroke: "k", sw: 1.6 }),
+  clip(path(SERPENT_HEAD, "k"),
+    rect(20, 110, 18, 55, { fill: "g2" }),
+    rect(46, 110, 14, 55, { fill: "g0" }),
+    // ridge down the snout
+    poly([40, 118, 44, 130, 41.5, 150, 40, 154, 38.5, 150, 36, 130], { fill: "g3", opacity: 0.55 }),
+    sym(40, curve([30, 119, 34, 128, 33, 134], { stroke: "k", sw: 0.9, opacity: 0.6 }))),
+  // brows and eyes
+  sym(40,
+    circle(32.5, 134, 6, { fill: rad([["#ff4a3288", 0], ["#ff4a3200", 1]]) }),
+    poly([29, 132.5, 36.5, 137, 34, 138, 30, 136], { fill: "red", stroke: "k", sw: 0.9 }),
+    line([32.5, 134.8, 33, 136.8], { stroke: "#ffe0a0", sw: 0.9 }),
+    path("M27 127 L37.5 134.5 L37 137 L28 131.5 Z", { fill: "g0", stroke: "k", sw: 0.8 }),
+    ellipse(37.3, 150.5, 1.1, 1.7, { fill: "k" })),
+  [124, 131].map((y) => poly([40, y - 5, 42.2, y + 2, 40, y + 4, 37.8, y + 2], { fill: "b1", stroke: "k", sw: 0.8 }))))
 
 // ---- Flotsam and rocks ----
 sprite("plank", { w: 40, h: 14 },
@@ -114,5 +237,5 @@ sprite("bigwave", { w: 200, h: 60 },
   curve([8, 26, 50, 14, 100, 10, 150, 14, 192, 28], { stroke: "S", sw: 2.5 }),
   [[36, 54], [74, 58], [98, 52], [122, 57], [156, 50], [60, 52], [172, 44]].map(([x, y]) => circle(x, y, 1.8, { fill: "F", opacity: 0.8 })))
 
-sheet("art", ["ship", "serpent", "coil", "plank", "log", "rock_a", "rock_b", "lighthouse", "bigwave"], { pad: 8, scale: 3 })
+sheet("art", ["ship", "serpent", "plank", "log", "rock_a", "rock_b", "lighthouse", "bigwave"], { pad: 8, scale: 3 })
 scene("sea_preview", { w: 384, h: 192, bg: "w" }, stamp("water", 0, 0), stamp("water", 192, 0))
