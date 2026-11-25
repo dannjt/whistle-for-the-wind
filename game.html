@@ -602,6 +602,19 @@ function drawSea() {
   ctx.globalAlpha = 1;
 }
 
+// A faint glimpse of the waves everywhere. It is drawn over the dark,
+// so the water shows a little while everything in it stays hidden.
+function drawSwell() {
+  ctx.globalAlpha = 0.16;
+  const size = 192;
+  const offset = (game.time * TUNE.seaSpeed) % size;
+  const sway = Math.sin(game.time * 0.7) * 8;
+  for (let y = offset - size; y < H + 8; y += size) {
+    for (let x = sway - size; x < W + 8; x += size) ctx.drawImage(img.water, x, y, size, size);
+  }
+  ctx.globalAlpha = 1;
+}
+
 function drawPlank(plank) {
   ctx.save();
   ctx.translate(plank.x, plank.y);
@@ -783,6 +796,7 @@ function draw() {
   game.hazards.forEach(drawHazard);
   drawMonsterBody();
   drawDarkness();
+  drawSwell();
   drawLamps();
   drawWaves();
   drawShip();
