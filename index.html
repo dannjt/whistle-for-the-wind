@@ -14,7 +14,7 @@
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { height: 100%; overflow: hidden; background: var(--water); color: var(--foam); }
-  body { font: 16px/1.4 system-ui, sans-serif; }
+  body { font: 16px/1.4 system-ui, sans-serif; user-select: none; -webkit-user-select: none; }
   canvas { display: block; width: 100vw; height: 100dvh; touch-action: none; }
   #hud {
     position: fixed;
@@ -30,35 +30,114 @@
     font-variant-numeric: tabular-nums;
   }
   #miles { font-family: Georgia, serif; font-size: 24px; }
+  #actions {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: env(safe-area-inset-bottom);
+    display: flex;
+    justify-content: space-between;
+    padding: 16px;
+    max-width: 560px;
+    margin: 0 auto;
+    pointer-events: none;
+  }
+  button {
+    font: 600 16px system-ui, sans-serif;
+    color: var(--foam);
+    background: var(--hull);
+    border: 1px solid var(--mist);
+    border-radius: 4px;
+    min-width: 128px;
+    min-height: 64px;
+    padding: 8px 16px;
+    cursor: pointer;
+    touch-action: manipulation;
+    pointer-events: auto;
+    transition: transform 180ms ease-out, opacity 180ms ease-out;
+  }
+  button:active { transform: scale(0.96); }
+  button:disabled { opacity: 0.45; cursor: default; }
+  button:focus-visible { outline: 2px solid var(--lantern); outline-offset: 2px; }
+  button.primary { background: var(--lantern); border-color: var(--lantern); color: var(--water); }
+  .screen {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    padding: 24px;
+    text-align: center;
+    overflow-y: auto;
+    background: rgba(18, 40, 58, 0.92);
+  }
+  .screen h1 { font: 400 40px/1.1 Georgia, serif; max-width: 12ch; }
+  .screen p { max-width: 32ch; }
+  [hidden] { display: none !important; }
+  @media (max-height: 500px) {
+    .screen { gap: 8px; justify-content: safe center; padding: 16px; }
+    .screen h1 { font-size: 24px; max-width: none; }
+  }
+  @media (prefers-reduced-motion: reduce) { button { transition: none; } }
 </style>
 </head>
 <body>
 <canvas id="sea" aria-label="Night sea. Drag left or right to steer."></canvas>
-<div id="hud">
+
+<div id="hud" hidden>
   <span id="miles">0 nm</span>
   <span id="wood">Wood 3</span>
+  <span id="water">Water 0%</span>
 </div>
+
+<div id="actions" hidden>
+  <button id="patch">Patch</button>
+  <button id="lantern">Lantern dim</button>
+</div>
+
+<section id="title" class="screen">
+  <h1>Whistle for the Wind</h1>
+  <p>Keep her afloat through the night.</p>
+  <p id="howto">Drag to steer over wood. Patch leaks. Mind your lantern.</p>
+  <button id="start" class="primary">Set sail</button>
+</section>
+
+<section id="sunk" class="screen" hidden>
+  <h1>She went under</h1>
+  <p id="result"></p>
+  <p id="best"></p>
+  <button id="again" class="primary">Sail again</button>
+  <button id="copy">Copy my miles</button>
+</section>
 
 <script>
 // ---- Tuning ----
 const TUNE = {
   milesPerSecond: 10,
   startWood: 3,
-  woodEvery: 1.4,      // seconds between floating planks
-  seaSpeed: 110,       // pixels per second
-  keySpeed: 280,       // pixels per second with arrow keys
-  laneWidth: 560       // widest play area, so big screens are not easier
+  woodEvery: 1.4,       // seconds between floating planks
+  seaSpeed: 110,        // pixels per second
+  keySpeed: 280,        // pixels per second with arrow keys
+  laneWidth: 560,       // widest play area, so big screens are not easier
+  patchCost: 2,
+  firstLeak: 8,         // seconds
+  leakGapStart: 14,
+  leakGapEnd: 6,
+  leakRampSeconds: 300,
+  waterPerLeak: 1.8,    // percent per second
+  drain: 1.5,           // percent per second with no leaks
+  brightBurn: 4         // seconds per plank of wood
 };
 
 const canvas = document.getElementById('sea');
 const ctx = canvas.getContext('2d');
-const ui = {
-  miles: document.getElementById('miles'),
-  wood: document.getElementById('wood')
-};
+const $ = id => document.getElementById(id);
 
 let W = 0, H = 0, lane = { left: 0, right: 0 };
 let game;
+let mode = 'title';     // title, play, sunk
 const held = { left: false, right: false };
 
 function resize() {
@@ -80,6 +159,10 @@ function clampToLane(x) {
   return Math.max(lane.left + 24, Math.min(lane.right - 24, x));
 }
 
+function randomLaneX() {
+  return lane.left + 24 + Math.random() * (lane.right - lane.left - 48);
+}
+
 function shipY() {
   return H - Math.max(130, H * 0.24);
 }
@@ -89,10 +172,38 @@ function newGame() {
     time: 0,
     miles: 0,
     wood: TUNE.startWood,
+    water: 0,
+    leaks: 0,
+    leakTimer: TUNE.firstLeak,
+    bright: false,
+    burn: 0,
+    glow: lightSize(false),
     ship: { x: W / 2, target: W / 2 },
     planks: [],
     plankTimer: 0.5
   };
+}
+
+function lightSize(bright) {
+  return Math.min(W, H) * (bright ? 0.85 : 0.5);
+}
+
+function addLeak() {
+  game.leaks += 1;
+}
+
+function patch() {
+  if (mode !== 'play' || game.leaks === 0 || game.wood < TUNE.patchCost) return;
+  game.wood -= TUNE.patchCost;
+  game.leaks -= 1;
+}
+
+function toggleLantern() {
+  if (mode !== 'play') return;
+  if (!game.bright && game.wood < 1) return;
+  game.bright = !game.bright;
+  // Lighting up costs a plank at once, so flicking it on and off is not free.
+  if (game.bright) { game.wood -= 1; game.burn = 0; }
 }
 
 function update(dt) {
@@ -107,13 +218,8 @@ function update(dt) {
   game.plankTimer -= dt;
   if (game.plankTimer <= 0) {
     game.plankTimer = TUNE.woodEvery;
-    game.planks.push({
-      x: lane.left + 24 + Math.random() * (lane.right - lane.left - 48),
-      y: -20,
-      tilt: Math.random() * Math.PI
-    });
+    game.planks.push({ x: randomLaneX(), y: -20, tilt: Math.random() * Math.PI });
   }
-
   for (const plank of game.planks) {
     plank.y += TUNE.seaSpeed * dt;
     if (Math.abs(plank.x - ship.x) < 28 && Math.abs(plank.y - shipY()) < 44) {
@@ -122,12 +228,34 @@ function update(dt) {
     }
   }
   game.planks = game.planks.filter(p => !p.taken && p.y < H + 20);
+
+  game.leakTimer -= dt;
+  if (game.leakTimer <= 0) {
+    addLeak();
+    const ramp = Math.min(1, game.time / TUNE.leakRampSeconds);
+    game.leakTimer = TUNE.leakGapStart + (TUNE.leakGapEnd - TUNE.leakGapStart) * ramp;
+  }
+
+  if (game.bright) {
+    game.burn += dt;
+    if (game.burn >= TUNE.brightBurn) {
+      game.burn = 0;
+      if (game.wood > 0) game.wood -= 1;
+      else game.bright = false;
+    }
+  }
+  game.glow += (lightSize(game.bright) - game.glow) * Math.min(1, dt * 12);
+
+  const change = game.leaks > 0 ? game.leaks * TUNE.waterPerLeak : -TUNE.drain;
+  game.water = Math.max(0, Math.min(100, game.water + change * dt));
+  if (game.water >= 100) sink();
 }
 
+// ---- Drawing ----
 function drawSea() {
   ctx.fillStyle = '#12283A';
   ctx.fillRect(0, 0, W, H);
-  ctx.strokeStyle = 'rgba(127, 152, 166, 0.25)';
+  ctx.strokeStyle = 'rgba(127, 152, 166, 0.35)';
   ctx.lineWidth = 2;
   const gap = 64;
   const offset = (game.time * TUNE.seaSpeed) % (gap * 2);
@@ -150,39 +278,137 @@ function drawPlank(plank) {
   ctx.restore();
 }
 
-function drawShip() {
-  ctx.save();
-  ctx.translate(game.ship.x, shipY());
-  ctx.fillStyle = '#1D3A4F';
-  ctx.strokeStyle = '#D8E4E4';
-  ctx.lineWidth = 2;
+// The lantern is the only light: everything past its circle falls to dark.
+function drawDarkness() {
+  const x = game.ship.x, y = shipY(), r = game.glow;
+  const flicker = 1 + Math.sin(game.time * 9) * 0.015;
+  const shade = ctx.createRadialGradient(x, y, 0, x, y, r * flicker);
+  shade.addColorStop(0, 'rgba(242, 169, 59, 0.22)');
+  shade.addColorStop(0.55, 'rgba(242, 169, 59, 0.06)');
+  shade.addColorStop(1, 'rgba(4, 12, 20, 0.9)');
+  ctx.fillStyle = shade;
+  ctx.fillRect(0, 0, W, H);
+}
+
+function hullPath() {
   ctx.beginPath();
   ctx.moveTo(0, -44);
   ctx.quadraticCurveTo(26, -16, 20, 36);
   ctx.lineTo(-20, 36);
   ctx.quadraticCurveTo(-26, -16, 0, -44);
+}
+
+function drawShip() {
+  ctx.save();
+  ctx.translate(game.ship.x, shipY());
+  hullPath();
+  ctx.fillStyle = '#1D3A4F';
   ctx.fill();
+
+  // Water on deck rises from the stern. This is the health bar.
+  ctx.save();
+  hullPath();
+  ctx.clip();
+  const depth = 80 * game.water / 100;
+  ctx.fillStyle = 'rgba(216, 228, 228, 0.55)';
+  ctx.fillRect(-28, 36 - depth, 56, depth);
+  ctx.restore();
+
+  hullPath();
+  ctx.strokeStyle = '#D8E4E4';
+  ctx.lineWidth = 2;
   ctx.stroke();
+
+  // One jagged crack per leak.
+  for (let i = 0; i < Math.min(game.leaks, 6); i++) {
+    const side = i % 2 ? 1 : -1;
+    const y = -12 + Math.floor(i / 2) * 16;
+    ctx.beginPath();
+    ctx.moveTo(side * 22, y);
+    ctx.lineTo(side * 12, y + 4);
+    ctx.lineTo(side * 16, y + 8);
+    ctx.lineTo(side * 8, y + 12);
+    ctx.stroke();
+  }
+
   ctx.fillStyle = '#F2A93B';
   ctx.beginPath();
-  ctx.arc(0, 0, 5, 0, Math.PI * 2);
+  ctx.arc(0, 0, game.bright ? 8 : 5, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
+}
+
+function setText(el, text) {
+  if (el.textContent !== text) el.textContent = text;
+}
+
+function drawHud() {
+  setText($('miles'), Math.floor(game.miles) + ' nm');
+  setText($('wood'), 'Wood ' + game.wood);
+  setText($('water'), 'Water ' + Math.floor(game.water) + '%');
+  setText($('patch'), game.leaks ? 'Patch ' + game.leaks + ' (2 wood)' : 'No leaks');
+  setText($('lantern'), game.bright ? 'Lantern bright' : 'Lantern dim');
+  $('patch').disabled = game.leaks === 0 || game.wood < TUNE.patchCost;
+  $('lantern').disabled = !game.bright && game.wood < 1;
 }
 
 function draw() {
   drawSea();
   game.planks.forEach(drawPlank);
+  drawDarkness();
   drawShip();
-  ui.miles.textContent = Math.floor(game.miles) + ' nm';
-  ui.wood.textContent = 'Wood ' + game.wood;
+  drawHud();
+}
+
+// ---- Screens ----
+function readBest() {
+  try { return Number(localStorage.getItem('wftw-best')) || 0; } catch { return 0; }
+}
+
+function saveBest(miles) {
+  try { localStorage.setItem('wftw-best', String(miles)); } catch { /* private mode */ }
+}
+
+function show(next) {
+  mode = next;
+  $('title').hidden = mode !== 'title';
+  $('sunk').hidden = mode !== 'sunk';
+  $('hud').hidden = mode !== 'play';
+  $('actions').hidden = mode !== 'play';
+}
+
+function start() {
+  newGame();
+  held.left = held.right = false;
+  show('play');
+}
+
+function sink() {
+  const miles = Math.floor(game.miles);
+  const best = Math.max(miles, readBest());
+  saveBest(best);
+  $('result').textContent = 'You sailed ' + miles + ' nautical miles.';
+  $('best').textContent = 'Best: ' + best + ' nautical miles';
+  $('copy').textContent = 'Copy my miles';
+  show('sunk');
+}
+
+async function copyMiles() {
+  const text = 'I sailed ' + Math.floor(game.miles) + ' nautical miles in Whistle for the Wind. Beat that.';
+  try {
+    await navigator.clipboard.writeText(text);
+    $('copy').textContent = 'Copied';
+  } catch {
+    $('best').textContent = text;
+    $('best').style.userSelect = 'text';
+  }
 }
 
 let last = performance.now();
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
-  update(dt);
+  if (mode === 'play') update(dt);
   draw();
   requestAnimationFrame(frame);
 }
@@ -194,7 +420,7 @@ canvas.addEventListener('pointerdown', e => {
   canvas.setPointerCapture(e.pointerId);
 });
 canvas.addEventListener('pointermove', e => {
-  if (!drag || drag.id !== e.pointerId) return;
+  if (!drag || drag.id !== e.pointerId || mode !== 'play') return;
   game.ship.target = clampToLane(game.ship.target + (e.clientX - drag.x) * 1.4);
   drag.x = e.clientX;
 });
@@ -205,13 +431,29 @@ for (const type of ['pointerup', 'pointercancel']) {
 }
 
 function setKey(e, down) {
-  if (e.key === 'ArrowLeft' || e.key === 'a') held.left = down;
-  if (e.key === 'ArrowRight' || e.key === 'd') held.right = down;
+  const key = e.key.toLowerCase();
+  if (key === 'arrowleft' || key === 'a') held.left = down;
+  if (key === 'arrowright' || key === 'd') held.right = down;
 }
-window.addEventListener('keydown', e => setKey(e, true));
+window.addEventListener('keydown', e => {
+  setKey(e, true);
+  if (e.repeat) return;
+  const key = e.key.toLowerCase();
+  if (key === 'p' || (key === ' ' && e.target.tagName !== 'BUTTON')) patch();
+  if (key === 'l') toggleLantern();
+});
 window.addEventListener('keyup', e => setKey(e, false));
 window.addEventListener('blur', () => { held.left = held.right = false; });
 window.addEventListener('resize', resize);
+
+$('start').addEventListener('click', start);
+$('again').addEventListener('click', start);
+$('copy').addEventListener('click', copyMiles);
+$('patch').addEventListener('click', patch);
+$('lantern').addEventListener('click', toggleLantern);
+if (matchMedia('(pointer: fine)').matches) {
+  $('howto').textContent = 'Arrow keys steer over wood. Space patches leaks. L works the lantern.';
+}
 
 resize();
 newGame();
