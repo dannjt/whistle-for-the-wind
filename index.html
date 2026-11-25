@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Whistle for the Wind</title>
+<style>
+  :root {
+    --water: #12283A;
+    --hull: #1D3A4F;
+    --foam: #D8E4E4;
+    --mist: #7F98A6;
+    --lantern: #F2A93B;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; background: var(--water); color: var(--foam); }
+  body { font: 16px/1.4 system-ui, sans-serif; }
+  canvas { display: block; width: 100vw; height: 100dvh; touch-action: none; }
+  #hud {
+    position: fixed;
+    top: env(safe-area-inset-top);
+    left: 0;
+    right: 0;
+    display: flex;
+    gap: 16px;
+    align-items: center;
+    justify-content: center;
+    padding: 8px;
+    pointer-events: none;
+    font-variant-numeric: tabular-nums;
+  }
+  #miles { font-family: Georgia, serif; font-size: 24px; }
+</style>
+</head>
+<body>
+<canvas id="sea" aria-label="Night sea. Drag left or right to steer."></canvas>
+<div id="hud">
+  <span id="miles">0 nm</span>
+  <span id="wood">Wood 3</span>
+</div>
+
+<script>
+// ---- Tuning ----
+const TUNE = {
+  milesPerSecond: 10,
+  startWood: 3,
+  woodEvery: 1.4,      // seconds between floating planks
+  seaSpeed: 110,       // pixels per second
+  keySpeed: 280,       // pixels per second with arrow keys
+  laneWidth: 560       // widest play area, so big screens are not easier
+};
+
+const canvas = document.getElementById('sea');
+const ctx = canvas.getContext('2d');
+const ui = {
+  miles: document.getElementById('miles'),
+  wood: document.getElementById('wood')
+};
+
+let W = 0, H = 0, lane = { left: 0, right: 0 };
+let game;
+const held = { left: false, right: false };
+
+function resize() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  W = canvas.clientWidth;
+  H = canvas.clientHeight;
+  canvas.width = Math.round(W * dpr);
+  canvas.height = Math.round(H * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const width = Math.min(W, TUNE.laneWidth);
+  lane = { left: (W - width) / 2, right: (W + width) / 2 };
+  if (game) {
+    game.ship.x = clampToLane(game.ship.x);
+    game.ship.target = clampToLane(game.ship.target);
+  }
+}
+
+function clampToLane(x) {
+  return Math.max(lane.left + 24, Math.min(lane.right - 24, x));
+}
+
+function shipY() {
+  return H - Math.max(130, H * 0.24);
+}
+
+function newGame() {
+  game = {
+    time: 0,
+    miles: 0,
+    wood: TUNE.startWood,
+    ship: { x: W / 2, target: W / 2 },
+    planks: [],
+    plankTimer: 0.5
+  };
+}
+
+function update(dt) {
+  game.time += dt;
+  game.miles += TUNE.milesPerSecond * dt;
+
+  const ship = game.ship;
+  const turn = (held.right ? 1 : 0) - (held.left ? 1 : 0);
+  ship.target = clampToLane(ship.target + turn * TUNE.keySpeed * dt);
+  ship.x += (ship.target - ship.x) * Math.min(1, dt * 8);
+
+  game.plankTimer -= dt;
+  if (game.plankTimer <= 0) {
+    game.plankTimer = TUNE.woodEvery;
+    game.planks.push({
+      x: lane.left + 24 + Math.random() * (lane.right - lane.left - 48),
+      y: -20,
+      tilt: Math.random() * Math.PI
+    });
+  }
+
+  for (const plank of game.planks) {
+    plank.y += TUNE.seaSpeed * dt;
+    if (Math.abs(plank.x - ship.x) < 28 && Math.abs(plank.y - shipY()) < 44) {
+      plank.taken = true;
+      game.wood += 1;
+    }
+  }
+  game.planks = game.planks.filter(p => !p.taken && p.y < H + 20);
+}
+
+function drawSea() {
+  ctx.fillStyle = '#12283A';
+  ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = 'rgba(127, 152, 166, 0.25)';
+  ctx.lineWidth = 2;
+  const gap = 64;
+  const offset = (game.time * TUNE.seaSpeed) % (gap * 2);
+  let row = 0;
+  for (let y = -gap * 2 + offset; y < H + gap; y += gap, row++) {
+    for (let x = (row % 2) * 48; x < W; x += 96) {
+      ctx.beginPath();
+      ctx.arc(x + 24, y, 16, 0.2 * Math.PI, 0.8 * Math.PI);
+      ctx.stroke();
+    }
+  }
+}
+
+function drawPlank(plank) {
+  ctx.save();
+  ctx.translate(plank.x, plank.y);
+  ctx.rotate(plank.tilt);
+  ctx.fillStyle = '#B98A4E';
+  ctx.fillRect(-16, -4, 32, 8);
+  ctx.restore();
+}
+
+function drawShip() {
+  ctx.save();
+  ctx.translate(game.ship.x, shipY());
+  ctx.fillStyle = '#1D3A4F';
+  ctx.strokeStyle = '#D8E4E4';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(0, -44);
+  ctx.quadraticCurveTo(26, -16, 20, 36);
+  ctx.lineTo(-20, 36);
+  ctx.quadraticCurveTo(-26, -16, 0, -44);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#F2A93B';
+  ctx.beginPath();
+  ctx.arc(0, 0, 5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function draw() {
+  drawSea();
+  game.planks.forEach(drawPlank);
+  drawShip();
+  ui.miles.textContent = Math.floor(game.miles) + ' nm';
+  ui.wood.textContent = 'Wood ' + game.wood;
+}
+
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  update(dt);
+  draw();
+  requestAnimationFrame(frame);
+}
+
+// ---- Input ----
+let drag = null;
+canvas.addEventListener('pointerdown', e => {
+  drag = { id: e.pointerId, x: e.clientX };
+  canvas.setPointerCapture(e.pointerId);
+});
+canvas.addEventListener('pointermove', e => {
+  if (!drag || drag.id !== e.pointerId) return;
+  game.ship.target = clampToLane(game.ship.target + (e.clientX - drag.x) * 1.4);
+  drag.x = e.clientX;
+});
+for (const type of ['pointerup', 'pointercancel']) {
+  canvas.addEventListener(type, e => {
+    if (drag && drag.id === e.pointerId) drag = null;
+  });
+}
+
+function setKey(e, down) {
+  if (e.key === 'ArrowLeft' || e.key === 'a') held.left = down;
+  if (e.key === 'ArrowRight' || e.key === 'd') held.right = down;
+}
+window.addEventListener('keydown', e => setKey(e, true));
+window.addEventListener('keyup', e => setKey(e, false));
+window.addEventListener('blur', () => { held.left = held.right = false; });
+window.addEventListener('resize', resize);
+
+resize();
+newGame();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
