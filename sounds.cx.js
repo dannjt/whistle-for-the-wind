@@ -49,3 +49,19 @@ sfx("sea", { dur: 6, loop: true, vol: 0.45 },
 
 // One file to audition everything in order.
 bank("audition", ["wood", "patch", "lantern", "hit", "wave", "serpent", "sunk", "sea"], { gap: 0.7 })
+
+// Bell buoy: two slow, clanging strikes.
+const toll = (t) => at(t,
+  tone({ wave: "fm", fm: { ratio: 3.5, index: 3, decay: 0.5 }, freq: "E4", dur: 0.35, env: [0.002, 0.2, 0.3, 0.5], vol: 0.6 }),
+  tone({ wave: "sine", freq: "B4", dur: 0.25, env: [0.002, 0.1, 0.2, 0.4], vol: 0.2 }))
+sfx("bell", { vol: 0.5, fx: [reverb({ size: 0.6, mix: 0.2 })] }, toll(0), toll(0.55))
+
+// Thunder: a crack, then a long roll.
+sfx("thunder", { vol: 0.55, dur: 2.4 },
+  noise({ color: "white", dur: 0.08, env: [0.002, 0.05, 0.3, 0.1], filter: { type: "lp", from: 5000, to: 800 }, vol: 0.6 }),
+  at(0.08, noise({ color: "brown", dur: 1.7, env: [0.05, 0.5, 0.5, 0.6], filter: { type: "lp", from: 500, to: 90 }, tremolo: { rate: 7, depth: 0.5 } })))
+
+// Chemical spill: a corroding hiss with a few bubbles.
+sfx("hiss", { vol: 0.5 },
+  noise({ color: "white", dur: 0.7, env: [0.03, 0.2, 0.5, 0.2], filter: { type: "hp", cutoff: 3500 }, vol: 0.4, tremolo: { rate: 18, depth: 0.6 } }),
+  [0.1, 0.28, 0.47].map((t, i) => at(t, tone({ wave: "sine", freq: 260 + i * 60, to: 520 + i * 80, dur: 0.06, vol: 0.2 }))))
