@@ -82,6 +82,7 @@
     display: flex;
     gap: 8px;
   }
+  #lantern { background: linear-gradient(var(--lantern), var(--lantern)) 0 100% / var(--left, 100%) 4px no-repeat var(--hull); }
   button.small { min-width: 44px; min-height: 44px; padding: 8px; font-size: 14px; }
   #hint {
     position: fixed;
@@ -253,8 +254,8 @@ function resume() {
 // ---- Tuning ----
 const TUNE = {
   milesPerSecond: 10,
-  startWood: 3,
-  woodGap: [3, 10],     // seconds between planks, random in this range
+  startWood: 4,
+  woodGap: [6, 14],     // seconds between planks, random in this range
   lowWood: 4,           // below this the lantern starts to fail
   hazardGapStart: 8,    // seconds between obstacles
   hazardGapEnd: 1.8,
@@ -262,15 +263,13 @@ const TUNE = {
   keySpeed: 280,        // pixels per second with arrow keys
   laneWidth: 560,       // widest play area, so big screens are not easier
   patchCost: 1,
-  firstLeak: 12,        // seconds
-  leakGapStart: 18,
-  leakGapEnd: 6,
-  leakRampSeconds: 300,
+  rampSeconds: 300,     // obstacles reach full strength by then
   waterPerLeak: 1.8,    // percent per second
   drain: 1.5,           // percent per second with no leaks
-  brightBurn: 4,        // seconds per plank of wood
-  waveFirst: 30,        // seconds until the first big wave
-  waveGap: [22, 40],
+  dimBurn: 20,          // seconds one plank keeps the lantern going
+  brightBurn: 5,
+  waveFirst: 45,        // seconds until the first big wave
+  waveGap: [45, 75],
   monsterGapStart: 18,  // seconds between visits
   monsterGapEnd: 7,
   ramWarning: 1.8       // seconds to light the lantern
@@ -319,9 +318,10 @@ function newGame() {
     wood: TUNE.startWood,
     water: 0,
     leaks: 0,
-    leakTimer: TUNE.firstLeak,
     bright: false,
     burn: 0,
+    flicker: 0,
+    flickerWait: 50,
     glow: lightSize(false),
     ship: { x: W / 2, target: W / 2 },
     planks: [],
@@ -454,7 +454,7 @@ function addLeak() {
 // ---- Obstacles ----
 function spawnHazard() {
   const roll = Math.random();
-  const grow = Math.min(1, game.time / TUNE.leakRampSeconds);
+  const grow = Math.min(1, game.time / TUNE.rampSeconds);
   let h;
   if (game.miles >= 800 && roll < 0.12) {
     const side = Math.random() < 0.5 ? -1 : 1;
@@ -479,8 +479,24 @@ function spawnWave() {
   });
 }
 
-// A knock against the hull, as opposed to a slow leak.
+function updateFlicker(dt) {
+  game.flicker = Math.max(0, game.flicker - dt);
+  game.flickerWait -= dt;
+  if (game.flickerWait <= 0) {
+    game.flickerWait = 40 + Math.random() * 50;
+    game.flicker = Math.max(game.flicker, 0.5);
+  }
+}
+
+// How strong the flame is right now. Slow dips, never a fast strobe.
+function flame() {
+  if (!game.flicker || matchMedia('(prefers-reduced-motion: reduce)').matches) return 1;
+  return 1 - 0.55 * Math.max(0, Math.sin(game.flicker * 16));
+}
+
+// A knock against the hull.
 function impact() {
+  game.flicker = 1.2;
   addLeak();
   play('hit');
 }
@@ -503,7 +519,7 @@ function updateHazards(dt) {
   }
   game.hazardTimer -= dt;
   if (game.hazardTimer <= 0) {
-    const ramp = Math.min(1, game.time / TUNE.leakRampSeconds);
+    const ramp = Math.min(1, game.time / TUNE.rampSeconds);
     game.hazardTimer = TUNE.hazardGapStart + (TUNE.hazardGapEnd - TUNE.hazardGapStart) * ramp;
     spawnHazard();
   }
@@ -533,8 +549,7 @@ function toggleLantern() {
   if (mode !== 'play') return;
   if (!game.bright && game.wood < 1) return;
   game.bright = !game.bright;
-  // Lighting up costs a plank at once, so flicking it on and off is not free.
-  if (game.bright) { game.wood -= 1; game.burn = 0; play('lantern'); }
+  if (game.bright) play('lantern');
 }
 
 function update(dt) {
@@ -562,23 +577,20 @@ function update(dt) {
   }
   game.planks = game.planks.filter(p => !p.taken && p.y < H + 20);
 
-  game.leakTimer -= dt;
-  if (game.leakTimer <= 0) {
-    addLeak();
-    const ramp = Math.min(1, game.time / TUNE.leakRampSeconds);
-    game.leakTimer = TUNE.leakGapStart + (TUNE.leakGapEnd - TUNE.leakGapStart) * ramp;
-  }
-
-  if (game.bright) {
-    game.burn += dt;
-    if (game.burn >= TUNE.brightBurn) {
-      game.burn = 0;
-      if (game.wood > 0) game.wood -= 1;
-      else game.bright = false;
+  // The lantern always burns. game.burn is how much of the current plank is gone.
+  if (game.wood > 0) {
+    game.burn += dt / (game.bright ? TUNE.brightBurn : TUNE.dimBurn);
+    if (game.burn >= 1) {
+      game.burn -= 1;
+      game.wood -= 1;
     }
+  } else {
+    game.bright = false;
+    game.burn = 0;
   }
-  // With little wood left the flame shrinks, down to just over half.
-  const fuel = 0.55 + 0.45 * Math.min(1, game.wood / TUNE.lowWood);
+  updateFlicker(dt);
+  // Little wood shrinks the flame, and with none it is only a stub.
+  const fuel = game.wood === 0 ? 0.35 : 0.55 + 0.45 * Math.min(1, game.wood / TUNE.lowWood);
   game.glow += (lightSize(game.bright) * fuel - game.glow) * Math.min(1, dt * 4);
 
   updateHazards(dt);
@@ -678,7 +690,7 @@ function drawDarkness() {
   sctx.globalCompositeOperation = 'destination-out';
 
   const x = game.ship.x, y = shipY() - 30;
-  const r = game.glow * (1 + Math.sin(game.time * 9) * 0.012);
+  const r = game.glow * (1 + Math.sin(game.time * 9) * 0.012) * flame();
   const half = game.bright ? 0.6 : 0.45;   // radians either side of dead ahead
 
   // Three nested wedges soften the edges of the beam.
@@ -796,6 +808,7 @@ function drawHud() {
   setText($('lantern'), game.bright ? 'Lantern bright' : 'Lantern dim');
   $('patch').disabled = game.leaks === 0 || game.wood < TUNE.patchCost;
   $('lantern').disabled = !game.bright && game.wood < 1;
+  $('lantern').style.setProperty('--left', game.wood ? Math.round((1 - game.burn) * 100) + '%' : '0%');
 }
 
 function draw() {
