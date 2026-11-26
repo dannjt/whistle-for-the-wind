@@ -295,7 +295,8 @@ const TUNE = {
   waveGap: [45, 75],
   monsterGapStart: 18,  // seconds between visits
   monsterGapEnd: 7,
-  ramWarning: 1.8       // seconds to light the lantern
+  monsterWarn: 2.5,     // seconds of shadow before it surfaces
+  monsterSpeed: 260     // pixels per second once it does
 };
 
 const canvas = document.getElementById('sea');
@@ -375,7 +376,7 @@ const STRETCHES = [
   { name: 'Fog', gap: 1, wood: 1, light: 0.6, shove: 0, waves: 1, fog: true },
   { name: 'Dead water', gap: 0.85, wood: 1, light: 1, shove: 0, waves: 1 },
   { name: 'Storm', gap: 1, wood: 1, light: 0.9, shove: 70, waves: 0.5 },
-  { name: 'Ice', gap: 0.9, wood: 1, light: 1, shove: 0, waves: 1 }
+  { name: 'Ice', gap: 0.9, wood: 1, light: 1, shove: 0, waves: 1, snow: true }
 ];
 
 // Where this many miles puts you: which stretch, and how many times round.
@@ -413,26 +414,39 @@ function updateStretch(dt) {
 
 // ---- Sea monster ----
 // Decides how bold the monster is at this distance.
-// Returns 'none', 'sighting', 'blocking' or 'ramming'.
+// Returns 'none', 'sighting' or 'crossing'.
 function monsterStage(miles) {
-  if (miles >= 2200) return 'ramming';
-  if (miles >= 1200) return 'blocking';
+  if (miles >= 1200) return 'crossing';
   if (miles >= 500) return 'sighting';
   return 'none';
 }
 
+// A crossing starts at the left, right or top and heads for where the boat is now.
 function spawnMonster(stage) {
-  // Once it rams, it still blocks the way half the time.
-  const kind = stage === 'ramming' && Math.random() < 0.5 ? 'blocking' : stage;
-  const m = { kind, age: 0, hit: false, x: randomLaneX(), y: H * 0.18 };
-  if (kind === 'blocking') { m.x = game.ship.x; m.y = -64; }
-  if (kind === 'ramming') {
-    m.side = Math.random() < 0.5 ? -1 : 1;
-    m.y = shipY();
-    m.x = game.ship.x + m.side * 160;
+  const m = { kind: stage, age: 0, hit: false, x: randomLaneX(), y: H * 0.18 };
+  if (stage === 'crossing') {
+    const from = Math.floor(Math.random() * 3);
+    if (from === 2) { m.x = randomLaneX(); m.y = 150; }
+    else {
+      m.x = from === 0 ? lane.left + 24 : lane.right - 24;
+      m.y = H * 0.2 + Math.random() * H * 0.25;
+    }
+    const dx = game.ship.x - m.x, dy = shipY() - m.y, length = Math.hypot(dx, dy) || 1;
+    m.dx = dx / length;
+    m.dy = dy / length;
   }
   game.monster = m;
   play('serpent');
+}
+
+// The head and the body trailing behind it, tested against bow, middle and stern.
+function serpentTouches(m) {
+  for (const offset of [-28, 0, 28]) {
+    const px = game.ship.x - m.x, py = shipY() + offset - m.y;
+    const back = Math.max(0, Math.min(125, -(px * m.dx + py * m.dy)));
+    if (Math.hypot(px + m.dx * back, py + m.dy * back) < 34) return true;
+  }
+  return false;
 }
 
 function updateMonster(dt) {
@@ -448,66 +462,106 @@ function updateMonster(dt) {
   }
 
   m.age += dt;
-  let gone = false;
-
   if (m.kind === 'sighting') {
-    gone = m.age > 2.5;
-  } else if (m.kind === 'blocking') {
-    m.y += currentSpeed() * 1.2 * dt;
-    if (!m.hit && Math.abs(m.x - game.ship.x) < 40 && shipY() > m.y - 150 && shipY() < m.y + 55) {
-      m.hit = true;
-      impact();
-    }
-    gone = m.y > H + 160;
-  } else if (!m.struck) {
-    // Ramming: closes in from the side. Only a bright lantern turns it away.
-    const left = Math.max(0, 1 - m.age / TUNE.ramWarning);
-    m.x = game.ship.x + m.side * (32 + 128 * left);
-    if (left === 0) {
-      m.struck = true;
-      m.struckAt = m.age;
-      if (!game.bright) impact();
-      m.speed = game.bright ? 220 : 80;
-    }
-  } else {
-    m.x += m.side * m.speed * dt;
-    gone = m.age - m.struckAt > 1;
+    if (m.age > 2.5) game.monster = null;
+    return;
   }
 
-  if (gone) game.monster = null;
+  // The shadow creeps forward, then the serpent surfaces and rushes through.
+  m.surfaced = m.age >= TUNE.monsterWarn;
+  const speed = m.surfaced ? TUNE.monsterSpeed + 20 * stretchAt(game.miles).pass : 24;
+  m.x += m.dx * speed * dt;
+  m.y += m.dy * speed * dt;
+  if (m.surfaced && !m.hit && serpentTouches(m)) {
+    m.hit = true;
+    impact();
+  }
+  if (m.y > H + 160 || m.x < -200 || m.x > W + 200) game.monster = null;
 }
 
 // The serpent picture is 96 x 160 units, head down. This is the middle of its head.
 const SERPENT_HEAD = { x: 48, y: 137 };
 
-// Head turns toward the ship when ramming, and sways otherwise.
+// The picture faces down the screen; turn it to face the way it is heading.
 function aimSerpent(m) {
   ctx.translate(m.x, m.y);
-  if (m.kind === 'ramming') ctx.rotate(m.side * Math.PI / 2);
+  if (m.kind === 'crossing') ctx.rotate(Math.atan2(m.dy, m.dx) - Math.PI / 2);
+}
+
+// Drawn in thin slices, each pushed sideways, so the body writhes.
+function drawSlices(picture, speed, size) {
+  if (!picture.width) return;
+  const per = picture.width / 96;
+  for (let v = 0; v < 160; v += 5) {
+    const sway = Math.sin(game.time * speed - v * 0.07) * size * Math.max(0, (118 - v) / 118);
+    ctx.drawImage(picture, 0, v * per, picture.width, 5 * per,
+      sway - SERPENT_HEAD.x, v - SERPENT_HEAD.y, 96, 5.6);
+  }
+}
+
+// A bright lantern picks the shadow up sooner.
+function shadowStrength(m) {
+  const since = m.age - (game.bright ? 0 : 1.2);
+  return Math.max(0, Math.min(1, since / 0.4));
+}
+
+let paleShadow = null;
+
+function shadowRim() {
+  if (!paleShadow && img.shadow.width) {
+    paleShadow = document.createElement('canvas');
+    paleShadow.width = img.shadow.width;
+    paleShadow.height = img.shadow.height;
+    const c = paleShadow.getContext('2d');
+    c.drawImage(img.shadow, 0, 0);
+    c.globalCompositeOperation = 'source-in';
+    c.fillStyle = '#6fa6a8';
+    c.fillRect(0, 0, paleShadow.width, paleShadow.height);
+  }
+  return paleShadow;
 }
 
 function drawMonsterBody() {
   const m = game.monster;
-  if (!m || m.kind === 'sighting' || !img.serpent.width) return;
+  if (!m || m.kind !== 'crossing' || !m.surfaced) return;
   ctx.save();
   aimSerpent(m);
-  // Drawn in thin slices, each pushed sideways, so the body writhes.
-  const per = img.serpent.width / 96;
-  for (let v = 0; v < 160; v += 5) {
-    const sway = Math.sin(game.time * 5 - v * 0.07) * 9 * Math.max(0, (118 - v) / 118);
-    ctx.drawImage(img.serpent, 0, v * per, img.serpent.width, 5 * per,
-      sway - SERPENT_HEAD.x, v - SERPENT_HEAD.y, 96, 5.6);
-  }
+  drawSlices(img.serpent, 8, 11);
   ctx.restore();
 }
 
-// The eyes are drawn over the dark, so they always give warning.
+// Shadow, ripples and eyes are drawn over the dark, so there is always a warning.
 function drawMonsterEyes() {
   const m = game.monster;
   if (!m) return;
+  const warning = m.kind === 'crossing' && !m.surfaced;
+  const shown = m.kind === 'sighting' ? Math.max(0, Math.sin(Math.PI * m.age / 2.5))
+    : warning ? shadowStrength(m) : 1;
+  if (shown <= 0) return;
   ctx.save();
-  ctx.globalAlpha = m.kind === 'sighting' ? Math.max(0, Math.sin(Math.PI * m.age / 2.5)) : 1;
+  ctx.globalAlpha = shown;
   aimSerpent(m);
+  if (warning) {
+    ctx.strokeStyle = 'rgba(160, 190, 190, 0.4)';
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 3; i++) {
+      const grow = (m.age * 1.4 + i / 3) % 1;
+      ctx.globalAlpha = shown * (1 - grow);
+      ctx.beginPath();
+      ctx.arc(0, 0, 18 + grow * 34, 0.1 * Math.PI, 0.9 * Math.PI);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = shown;
+    const rim = shadowRim();
+    if (rim) {
+      ctx.save();
+      ctx.scale(1.35, 1.08);
+      drawSlices(rim, 4, 6);
+      ctx.restore();
+    }
+    drawSlices(img.shadow, 4, 8);
+    drawSlices(img.shadow, 4, 8);
+  }
   ctx.fillStyle = '#FF4A32';
   polygon([[-11, -5], [-3.5, -0.5], [-6, 0.5], [-10, -1.5]]);
   ctx.fill();
@@ -936,7 +990,27 @@ function drawFog() {
   }
 }
 
+// A snowstorm: three depths of flakes driven sideways, thin enough to see through.
+function drawSnow() {
+  ctx.fillStyle = 'rgba(205, 220, 226, 0.11)';
+  ctx.fillRect(0, 0, W, H);
+  const area = W * H / (390 * 640);
+  for (const [count, radius, fall, drift, alpha] of [[420, 1.1, 90, 55, 0.5], [240, 2, 150, 95, 0.55], [90, 3.6, 230, 140, 0.42]]) {
+    ctx.fillStyle = `rgba(236, 244, 247, ${alpha})`;
+    ctx.beginPath();
+    for (let i = 0; i < count * area; i++) {
+      const sway = Math.sin(game.time * 2 + i) * 6;
+      const x = ((i * 97.3 + radius * 41 + game.time * drift) % (W + 40)) - 20 + sway;
+      const y = ((i * 173.9 + (i % 7) * 31 + game.time * fall) % (H + 40)) - 20;
+      ctx.moveTo(x + radius, y);
+      ctx.arc(x, y, radius, 0, Math.PI * 2);
+    }
+    ctx.fill();
+  }
+}
+
 function drawRain() {
+  if (currentStretch().snow) { drawSnow(); return; }
   ctx.strokeStyle = 'rgba(188, 198, 195, 0.16)';
   ctx.lineWidth = 1;
   ctx.beginPath();
@@ -1025,12 +1099,14 @@ function draw() {
   game.planks.forEach(drawPlank);
   game.hazards.forEach(drawHazard);
   drawBuoys();
-  drawMonsterBody();
   drawDarkness();
   drawSwell();
   drawJellies();
   drawLamps();
   drawWaves();
+  ctx.globalAlpha = 0.82;
+  drawMonsterBody();
+  ctx.globalAlpha = 1;
   drawShip();
   drawMonsterEyes();
   drawFog();
