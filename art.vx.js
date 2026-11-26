@@ -203,47 +203,33 @@ sprite("lighthouse", { w: 110, h: 100 },
   circle(55, 50, 10, { fill: "q", ink: ink(1.2) }),
   radial(8, 55, 50, line([55, 36, 55, 27], { stroke: "q", sw: 1.4 })))
 
-// Three rocks that read differently at a glance: a spire, a split slab, a set of teeth.
-// Broken water around a rock.
-const surf = (cx, cy, rx, ry, seed) => (f) => {
-  const r = f.rng(seed);
-  return Array.from({ length: 46 }, (_, i) => {
-    const a = i / 46 * Math.PI * 2, k = 0.9 + r() * 0.22;
-    return ellipse(cx + Math.cos(a) * rx * k, cy + Math.sin(a) * ry * k, 1 + r() * 3.2, 0.8 + r() * 2,
-      { fill: "#c3d0d0", opacity: 0.25 + r() * 0.55 });
-  });
-};
-// A lit face, a shadow face and a pale ridge make each peak stand up.
-const peak = (base, tip, split) => {
-  const n = base.length / 2, pts = (i) => [base[(i % n) * 2], base[(i % n) * 2 + 1]];
+// Solid, warm grey and tall, with a hard shadow. No foam, so they cannot pass for whitecaps.
+const stone = (base, tip, split) => {
+  const n = base.length / 2, pt = (i) => [base[(i % n) * 2], base[(i % n) * 2 + 1]];
   const lit = [...tip], dim = [...tip];
-  for (let i = 0; i <= split; i++) lit.push(...pts(i));
-  for (let i = split; i <= n; i++) dim.push(...pts(i));
+  for (let i = 0; i <= split; i++) lit.push(...pt(i));
+  for (let i = split; i <= n; i++) dim.push(...pt(i));
   return [
-    poly(base, { fill: "#3d494e", stroke: "#05090c", sw: 2.2 }),
-    poly(lit, { fill: "#8b989a", stroke: "#05090c", sw: 0.8 }),
-    poly(dim, { fill: "#232c30", stroke: "#05090c", sw: 0.8 }),
-    line([...pts(0), ...tip, ...pts(split)], { stroke: "#d5dedd", sw: 1.2 }),
+    tf({ x: 7, y: 8 }, poly(base, { fill: "#03070a", opacity: 0.85 })),
+    poly(base, { fill: "#6a6259", stroke: "#05090c", sw: 2.6 }),
+    poly(lit, { fill: "#b0a492", stroke: "#05090c", sw: 0.9 }),
+    poly(dim, { fill: "#4a423a", stroke: "#05090c", sw: 0.9 }),
+    line([...pt(0), ...tip, ...pt(split)], { stroke: "#e2d8c6", sw: 1.4 }),
   ];
 };
 
 sprite("rock_a", { w: 80, h: 72 },
-  surf(40, 40, 31, 25, 3),
-  peak([14, 46, 24, 20, 44, 12, 60, 26, 68, 48, 50, 62, 28, 60], [38, 28], 2),
-  peak([46, 50, 56, 36, 68, 44, 66, 58, 52, 60], [58, 46], 2))
+  stone([10, 46, 20, 18, 42, 8, 60, 24, 70, 50, 48, 64, 24, 60], [36, 26], 2),
+  stone([48, 52, 58, 40, 70, 46, 66, 60, 52, 62], [58, 49], 2))
 
 sprite("rock_b", { w: 80, h: 72 },
-  surf(40, 37, 33, 24, 7),
-  peak([8, 36, 18, 18, 36, 14, 38, 32, 34, 54, 16, 52], [22, 30], 2),
-  peak([42, 16, 62, 20, 72, 38, 64, 56, 40, 56, 44, 34], [56, 32], 2),
-  curve([36, 18, 42, 30, 36, 42, 40, 56], { stroke: "#c3d0d0", sw: 2.6, opacity: 0.7 }),
-  [[14, 50], [66, 54], [58, 58]].map(([x, y]) => curve([x, y, x + 3, y + 6, x - 1, y + 11], { stroke: "#2c4a3c", sw: 2.4 })))
+  stone([6, 36, 16, 18, 34, 14, 38, 34, 32, 56, 14, 52], [22, 30], 2),
+  stone([42, 18, 60, 16, 72, 36, 66, 56, 40, 58, 44, 38], [56, 32], 2))
 
 sprite("rock_c", { w: 80, h: 72 },
-  surf(24, 28, 17, 14, 11), surf(53, 24, 16, 13, 13), surf(42, 52, 22, 15, 17),
-  peak([12, 32, 20, 14, 34, 20, 36, 36, 22, 40], [23, 22], 2),
-  peak([42, 28, 52, 10, 66, 22, 62, 36, 48, 36], [53, 19], 2),
-  peak([24, 56, 34, 38, 48, 40, 62, 56, 46, 66, 32, 66], [41, 47], 2))
+  stone([8, 34, 18, 10, 32, 20, 36, 38, 20, 42], [21, 20], 2),
+  stone([40, 28, 50, 6, 68, 20, 62, 38, 46, 36], [52, 18], 2),
+  stone([22, 56, 34, 36, 48, 40, 62, 56, 46, 68, 30, 66], [40, 47], 2))
 
 // ---- Water ----
 // Everything is drawn again on all sides, so the tile repeats with no seam.
@@ -265,12 +251,12 @@ const sea = (f) => {
     }
   }
   // A few ragged whitecaps with spray trailing off them.
-  for (const [x, y, len] of [[22, 34, 30], [128, 66, 22], [66, 118, 36], [150, 158, 26]]) {
-    foam.push(curve([x, y + 5, x + len * 0.3, y, x + len * 0.65, y + 1, x + len, y + 6], { stroke: "#9fb2b5", sw: 2.2, opacity: 0.75 }));
+  for (const [x, y, len] of [[22, 34, 22], [112, 128, 24]]) {
+    foam.push(curve([x, y + 5, x + len * 0.3, y, x + len * 0.65, y + 1, x + len, y + 6], { stroke: "#5f7c84", sw: 1.4, opacity: 0.6 }));
     for (let j = 0; j < 22; j++) {
       const t = r();
       foam.push(ellipse(x + t * len, y + 2 + Math.abs(t - 0.5) * 6 + r() * 7, 0.5 + r() * 2.1, 0.4 + r() * 1.1,
-        { fill: j % 4 ? "#7f979c" : "#c3d0d0", opacity: 0.25 + r() * 0.5 }));
+        { fill: j % 4 ? "#7f979c" : "#c3d0d0", opacity: 0.15 + r() * 0.25 }));
     }
   }
   for (let i = 0; i < 40; i++) foam.push(circle(r() * 192, r() * 192, 0.3 + r() * 0.6, { fill: "#9fb2b5", opacity: 0.2 + r() * 0.35 }));
@@ -290,3 +276,133 @@ sprite("bigwave", { w: 200, h: 60 },
 
 sheet("art", ["ship", "serpent", "plank", "log", "rock_a", "rock_b", "rock_c", "lighthouse", "bigwave"], { pad: 8, scale: 3 })
 scene("sea_preview", { w: 384, h: 192, bg: "w" }, stamp("water", 0, 0), stamp("water", 192, 0))
+
+// ---- Version 2 ----
+const K = "#05090c";
+const edge = (fill, sw = 1.8) => ({ fill, stroke: K, sw });
+const drop = (pts, dx = 6, dy = 7) => tf({ x: dx, y: dy }, poly(pts, { fill: K, opacity: 0.7 }));
+const board = (x, y, len, rot, fill = "#6a4c2f") => tf({ x, y, rot, origin: [0, 0] },
+  poly([0, 0, len - 4, -1, len, 3, len - 3, 7, 2, 6, 4, 3], edge(fill, 1.2)),
+  line([5, 3, len - 7, 3], { stroke: "#2a1a0e", sw: 0.8 }));
+
+// The big wave: a dark wall with a curling white lip that rolls over six frames.
+anim("roller", { w: 200, h: 84, frames: 6, fps: 10 }, (f) => {
+  const p = f.i / f.n * Math.PI * 2, r = f.rng(5);
+  const lip = [], under = [];
+  for (let i = 0; i <= 10; i++) {
+    const x = 8 + i * 18.4, bow = Math.sin(i / 10 * Math.PI);
+    lip.push([x, 44 + bow * 14 + Math.sin(p + i * 1.7) * 5]);
+    under.push([x, 36 + bow * 6 + Math.sin(p + i * 1.1) * 2]);
+  }
+  const flat = (a) => a.flat();
+  return [
+    // the swell building behind the crest
+    blob([2, 40, 36, 14, 100, 4, 164, 14, 198, 40, 150, 40, 100, 34, 50, 40], { fill: "#12303a", smooth: 0.8 }),
+    curve([10, 34, 44, 16, 100, 10, 156, 16, 190, 34], { stroke: "#2f5a66", sw: 4 }),
+    curve([26, 32, 60, 22, 100, 19, 140, 22, 174, 32], { stroke: "#4d7f89", sw: 3 }),
+    // shadow trough in front
+    tf({ y: 12 }, blob([...flat(under), ...flat([...lip].reverse())], { fill: K, opacity: 0.65 })),
+    // curling face
+    blob([...flat(under), ...flat([...lip].reverse())], { fill: "#8fb0b4", stroke: "#d7e4e2", sw: 1.2 }),
+    // ragged foam: many small broken flecks that churn along the lip
+    Array.from({ length: 150 }, (_, k) => {
+      const u = r(), x = 10 + u * 180, bow = Math.sin(u * Math.PI);
+      const phase = p + r() * 6.28, depth = r();
+      const y = 42 + bow * 13 + Math.sin(u * 17 + p) * 5 - depth * 7 + Math.sin(phase) * 3;
+      return ellipse(x + Math.cos(phase) * 3, y, 1 + r() * 3.4, 0.8 + r() * 2,
+        { fill: depth > 0.45 ? "#eef6f5" : "#b9d0d2", opacity: 0.55 + r() * 0.45 });
+    }),
+    // torn fingers of water reaching forward
+    [0.14, 0.3, 0.47, 0.62, 0.79, 0.9].map((u, k) => {
+      const x = 10 + u * 180, bow = Math.sin(u * Math.PI), reach = 7 + 7 * (0.5 + 0.5 * Math.sin(p + k * 2));
+      const y = 43 + bow * 13;
+      return poly([x - 6, y, x + 6, y - 1, x + 2, y + reach * 0.5, x + 3, y + reach, x - 2, y + reach * 0.6], { fill: "#dbeae9", opacity: 0.85 });
+    }),
+    // spray thrown forward
+    Array.from({ length: 34 }, () => {
+      const x = 14 + r() * 172, t = (r() + f.i / f.n) % 1, bow = Math.sin((x - 8) / 184 * Math.PI);
+      return circle(x, 48 + bow * 14 + t * 20, 2.2 * (1 - t) + 0.4, { fill: "#d7e4e2", opacity: 1 - t });
+    }),
+  ];
+})
+
+// Half a ship, ribs showing, mast snapped across it.
+const HULL_V2 = [10, 52, 26, 20, 62, 10, 104, 16, 128, 34, 116, 46, 130, 58, 112, 72, 70, 80, 32, 74];
+sprite("wreck", { w: 140, h: 92 },
+  drop(HULL_V2),
+  poly(HULL_V2, edge("#4a3320", 2.6)),
+  clip(poly(HULL_V2, K),
+    ellipse(66, 46, 48, 24, { fill: "#150d07" }),
+    Array.from({ length: 7 }, (_, i) => curve([26 + i * 15, 16, 34 + i * 15, 46, 26 + i * 15, 78], { stroke: "#8a6a45", sw: 3.5 })),
+    line([14, 52, 124, 40], { stroke: "#6f5234", sw: 4 })),
+  line([20, 70, 108, 8], { stroke: K, sw: 8 }),
+  line([20, 70, 108, 8], { stroke: "#9a7a52", sw: 4.5 }),
+  blob([70, 30, 96, 14, 122, 12, 112, 24, 120, 30, 100, 34, 104, 46, 84, 38], { fill: "#a9a795", stroke: K, sw: 1.2, smooth: 0.3 }),
+  board(4, 20, 30, 25), board(96, 74, 34, -14))
+
+sprite("wreckage", { w: 92, h: 56 },
+  drop([8, 16, 50, 6, 82, 22, 72, 46, 30, 50, 6, 36]),
+  board(8, 14, 54, 14), board(22, 40, 60, -22, "#7d5a38"), board(6, 30, 40, -8), board(46, 12, 42, 38, "#57402a"),
+  rect(30, 18, 24, 22, edge("#8a6a45", 2)),
+  line([30, 18, 54, 40], { stroke: "#3b2a18", sw: 2.4 }), line([54, 18, 30, 40], { stroke: "#3b2a18", sw: 2.4 }))
+
+// Torn plate with rust, all hard angles.
+sprite("scrap", { w: 64, h: 60 },
+  drop([6, 28, 22, 6, 34, 20, 54, 8, 48, 30, 58, 46, 34, 40, 20, 54, 18, 36]),
+  poly([6, 28, 22, 6, 34, 20, 54, 8, 48, 30, 58, 46, 34, 40, 20, 54, 18, 36], edge("#8a4a2c", 2.4)),
+  poly([22, 6, 34, 20, 28, 34, 6, 28], edge("#b96a3d", 1)),
+  poly([34, 20, 54, 8, 48, 30, 34, 40, 28, 34], edge("#5c3524", 1)),
+  [[16, 24], [24, 16], [40, 28], [46, 38]].map(([x, y]) => circle(x, y, 1.8, { fill: "#d8c0a0", stroke: K, sw: 0.6 })),
+  line([30, 34, 22, 50], { stroke: "#c9ccc4", sw: 1.6 }))
+
+// A drum on its side, banded, with a painted warning stripe.
+sprite("drum", { w: 48, h: 52 },
+  drop([10, 6, 36, 6, 36, 44, 10, 44]),
+  rect(9, 6, 28, 40, { fill: "#5f6b6a", stroke: K, sw: 2.4, r: 7 }),
+  rect(13, 8, 7, 36, { fill: "#95a19d", r: 3 }),
+  rect(9, 20, 28, 12, { fill: "#8d9440", stroke: K, sw: 1 }),
+  [0, 1, 2].map((i) => poly([12 + i * 9, 32, 17 + i * 9, 20, 21 + i * 9, 20, 16 + i * 9, 32], K)),
+  [13, 39].map((y) => line([8, y, 38, y], { stroke: "#252b2b", sw: 3 })),
+  circle(23, 10, 2.4, edge("#2f3635", 1)))
+
+sprite("spill", { w: 130, h: 96 },
+  blob([10, 48, 24, 20, 56, 14, 84, 6, 112, 24, 122, 52, 100, 62, 108, 84, 70, 88, 44, 76, 18, 82], { fill: "#6f7a2c", opacity: 0.55 }),
+  blob([26, 48, 40, 30, 70, 28, 100, 38, 96, 58, 74, 70, 46, 62], { fill: "#929c3c", opacity: 0.5 }),
+  curve([32, 46, 52, 36, 74, 46, 90, 40], { stroke: "#c3cb6a", sw: 2, opacity: 0.8 }),
+  curve([40, 62, 60, 56, 78, 62], { stroke: "#c3cb6a", sw: 1.6, opacity: 0.6 }),
+  [[34, 34, 3], [88, 52, 4], [64, 74, 2.5], [20, 60, 2], [106, 40, 2.5]].map(([x, y, r]) =>
+    circle(x, y, r, { fill: "none", stroke: "#c3cb6a", sw: 1.2 })))
+
+const ICE = [8, 62, 18, 30, 38, 40, 52, 6, 70, 34, 88, 20, 104, 54, 92, 84, 56, 94, 24, 86];
+sprite("iceberg", { w: 112, h: 100 },
+  tf({ x: 2, y: 3 }, poly(ICE, { fill: "#2c5663", opacity: 0.8 })),
+  poly(ICE, edge("#a8c4cc", 2.4)),
+  poly([52, 6, 56, 52, 38, 40], edge("#e8f2f4", 0.8)),
+  poly([52, 6, 70, 34, 56, 52], edge("#b8d2d9", 0.8)),
+  poly([18, 30, 38, 40, 56, 52, 24, 86, 8, 62], edge("#d3e5e9", 0.8)),
+  poly([88, 20, 104, 54, 56, 52, 70, 34], edge("#8aaab5", 0.8)),
+  poly([104, 54, 92, 84, 56, 94, 56, 52], edge("#6f93a0", 0.8)),
+  line([56, 52, 24, 86], { stroke: "#f4fafb", sw: 1.4 }))
+
+// Bell buoy: an iron cage with the bell hung inside.
+sprite("buoy", { w: 48, h: 56 },
+  ellipse(26, 38, 20, 15, { fill: K, opacity: 0.7 }),
+  ellipse(23, 34, 19, 15, edge("#7a3b2a", 2.4)),
+  ellipse(23, 31, 13, 9, edge("#9c5038", 1)),
+  [8, 38, 23].map((x) => line([x, 32, 23, 6], { stroke: "#2b3133", sw: 2.6 })),
+  circle(23, 20, 7, edge("#a99a62", 1.8)), circle(21, 18, 2, "#e4d79a"), circle(23, 26, 2.2, "#3d3722"),
+  circle(23, 6, 3, edge("#566063", 1.2)))
+
+sprite("jelly", { w: 44, h: 56 },
+  blob([6, 20, 12, 6, 22, 2, 32, 6, 38, 20, 30, 26, 22, 23, 14, 26], { fill: "#9fd0c4", opacity: 0.5 }),
+  ellipse(22, 13, 8, 6, { fill: "#d8f2ea", opacity: 0.6 }),
+  [12, 17, 22, 27, 32].map((x, i) => curve([x, 24, x + (i % 2 ? 5 : -5), 34, x + (i % 2 ? -4 : 4), 44, x, 53],
+    { stroke: "#9fd0c4", sw: 1.4, opacity: 0.45 })))
+
+// The serpent seen through the water, before it surfaces.
+const shadowSpine = [44, 6, 62, 24, 48, 46, 28, 68, 40, 92, 58, 112, 48, 134];
+sprite("shadow", { w: 96, h: 160 },
+  [[26, 0.22], [18, 0.3], [11, 0.4]].map(([w, o]) =>
+    curve(shadowSpine, { stroke: K, sw: w, opacity: o })),
+  blob([34, 122, 48, 116, 62, 122, 64, 138, 54, 156, 42, 156, 32, 138], { fill: K, opacity: 0.6 }),
+  [[40, 40], [34, 84]].map(([x, y]) => poly([x, y, x - 22, y + 4, x - 4, y + 14], { fill: K, opacity: 0.35 })))
