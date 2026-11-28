@@ -434,3 +434,37 @@ sprite("shadow", { w: 96, h: 160 },
     curve(shadowSpine, { stroke: K, sw: w, opacity: o })),
   blob([34, 122, 48, 116, 62, 122, 64, 138, 54, 156, 42, 156, 32, 138], { fill: K, opacity: 0.6 }),
   [[40, 40], [34, 84]].map(([x, y]) => poly([x, y, x - 22, y + 4, x - 4, y + 14], { fill: K, opacity: 0.35 })))
+
+// The wave breaking over the boat: a wall of water that rolls down it and tears apart.
+anim("crash", { w: 200, h: 160, frames: 6, fps: 10 }, (f) => {
+  const u = f.i / (f.n - 1), r = f.rng(31);
+  const front = 62 + 66 * Math.sqrt(u), fade = 1 - u * 0.72;
+  const arch = (x) => Math.sin((x - 14) / 172 * Math.PI);          // middle leads the edges
+  const lip = (x) => front + arch(x) * 14 + Math.sin(x * 0.19 + u * 5) * 4;
+  const xs = Array.from({ length: 12 }, (_, i) => 14 + i * 15.6);
+  const sheet = (top, bottom) => [...xs.map((x) => [x, lip(x) - top * (0.25 + arch(x))]),
+    ...[...xs].reverse().map((x) => [x, lip(x) + bottom])].flat();
+  return [
+    blob(sheet(42 - u * 16, 0), { fill: "#2e6b70", opacity: 0.8 * fade, smooth: 0.7 }),
+    blob(sheet(24 - u * 8, 2), { fill: "#6faaa8", opacity: 0.75 * fade, smooth: 0.7 }),
+    // fingers of water running on ahead
+    Array.from({ length: 12 }, (_, i) => {
+      const x = 24 + i * 14 + r() * 8, y = lip(x) - 3, len = (12 + r() * 24) * (0.5 + arch(x) * 0.6) * (1 - u * 0.35);
+      const lean = (x - 100) * 0.12, wide = 4 + r() * 4;
+      return blob([x - wide, y, x + wide, y, x + lean * 0.5 + 3, y + len * 0.6, x + lean, y + len, x + lean * 0.5 - 3, y + len * 0.55],
+        { fill: "#eef7f6", opacity: 0.9 * fade, smooth: 1 });
+    }),
+    // churning foam along and behind the lip, thinning as it spreads
+    Array.from({ length: Math.round(150 * (1 - u * 0.5)) }, () => {
+      const x = 20 + r() * 160, back = Math.pow(r(), 2) * (34 + u * 30);
+      return ellipse(x, lip(x) - back + r() * 5, (1.5 + r() * 5.5) * (1 - u * 0.5), (1.2 + r() * 3.5) * (1 - u * 0.5),
+        { fill: r() < 0.7 ? "#f2f9f8" : "#bcd6d6", opacity: (0.5 + r() * 0.5) * fade });
+    }),
+    // spray thrown off the ends and ahead
+    Array.from({ length: 44 }, () => {
+      const x = 100 + (r() - 0.5) * (150 + u * 46);
+      return circle(x, lip(Math.max(14, Math.min(186, x))) - 30 + r() * 52 + u * r() * 20, (0.7 + r() * 2) * (1 - u * 0.4),
+        { fill: "#e6f1f0", opacity: fade });
+    }),
+  ];
+})
