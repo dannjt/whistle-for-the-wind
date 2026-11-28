@@ -180,7 +180,7 @@ function sprite(name, x, y, w, h) {
   ctx.drawImage(img[name], x - w / 2, y - h / 2, w, h);
 }
 
-let audio = null, master = null, seaLoop = null;
+let audio = null, master = null, seaLoop = null, fireLoop = null;
 const buffers = {};
 let muted = false;
 try { muted = localStorage.getItem('wftw-mute') === '1'; } catch { /* private mode */ }
@@ -247,6 +247,21 @@ function startSea() {
 function stopSea() {
   if (seaLoop) seaLoop.stop();
   seaLoop = null;
+}
+
+// The campfire, looping for as long as you are ashore.
+function startFire() {
+  if (fireLoop || !audio || !buffers.fire) return;
+  fireLoop = audio.createBufferSource();
+  fireLoop.buffer = buffers.fire;
+  fireLoop.loop = true;
+  fireLoop.connect(master);
+  fireLoop.start();
+}
+
+function stopFire() {
+  if (fireLoop) fireLoop.stop();
+  fireLoop = null;
 }
 
 function toggleMute() {
@@ -345,6 +360,7 @@ function shipY() {
 }
 
 function newGame() {
+  stopFire();
   game = {
     time: 0,
     miles: 0,
@@ -356,7 +372,6 @@ function newGame() {
     rest: 0,
     giantWait: 0,
     islandWait: 0,
-    crackle: 0,
     wake: [],
     wakeTimer: 0,
     alarmTimer: 0,
@@ -914,6 +929,7 @@ function dock(isle) {
   game.wake = [];
   held.left = held.right = false;
   play('wood');
+  startFire();
 }
 
 // While ashore the sea stands still, no miles count and nothing can hurt you.
@@ -927,32 +943,13 @@ function updateRest(dt) {
   game.ship.x += (game.ship.target - game.ship.x) * Math.min(1, dt * 2.5);
   isle.y += (shipY() - 16 - isle.y) * Math.min(1, dt * 2.5);
   game.water = Math.max(0, game.water - 30 * dt);
-  game.crackle -= dt;
-  if (game.crackle <= 0) {
-    game.crackle = 0.06 + Math.random() * 0.3;
-    crackle();
-  }
   if (game.rest === 0) {
+    stopFire();
     // A clear start when you push off again.
     game.hazardTimer = 3;
     game.waveTimer = Math.max(game.waveTimer, 10);
     game.monsterTimer = Math.max(game.monsterTimer, 8);
   }
-}
-
-// A snap from the fire, made here so it adds nothing to the file size.
-function crackle() {
-  if (!audio || !audio.createBuffer) return;
-  const length = Math.floor(audio.sampleRate * 0.025);
-  const buffer = audio.createBuffer(1, length, audio.sampleRate);
-  const data = buffer.getChannelData(0);
-  for (let i = 0; i < length; i++) data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (length * 0.18));
-  const source = audio.createBufferSource(), gain = audio.createGain();
-  source.buffer = buffer;
-  gain.gain.value = 0.1 + Math.random() * 0.25;
-  source.connect(gain);
-  gain.connect(master);
-  source.start();
 }
 
 // A small alarm while there is a leak: at once, then every few seconds.

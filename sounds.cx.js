@@ -29,11 +29,11 @@ sfx("wave", { vol: 0.5, fx: [reverb({ size: 0.6, mix: 0.2 })] },
   at(0.45, noise({ color: "white", dur: 0.5, env: [0.005, 0.25, 0.35, 0.5], filter: { type: "lp", from: 6000, to: 500 } }),
     tone({ wave: "sine", freq: 80, to: 30, dur: 0.5 })))
 
-// Serpent: a long wet groan from below.
-sfx("serpent", { vol: 0.7, fx: [filter({ type: "lp", cutoff: 900 }), reverb({ size: 0.85, mix: 0.4 })] },
-  tone({ wave: "saw", freq: 92, to: 55, slide: 1.1, dur: 1.1, vol: 0.5, env: [0.18, 0.3, 0.7, 0.4], vibrato: { rate: 7, depth: 0.9 } }),
-  tone({ wave: "fm", fm: { ratio: 0.5, index: 5 }, freq: 61, to: 46, slide: 1.1, dur: 1.1, vol: 0.5, env: [0.25, 0.3, 0.7, 0.4] }),
-  noise({ color: "brown", dur: 1.1, vol: 0.4, env: [0.3, 0.3, 0.5, 0.4], filter: { type: "bp", cutoff: 320, q: 2 } }))
+// Serpent: a breathy, rattling hiss from under the hull. No sung note.
+sfx("serpent", { vol: 0.6, fx: [drive({ amount: 1.4 }), reverb({ size: 0.45, mix: 0.18 })] },
+  noise({ color: "pink", dur: 0.65, vol: 1, env: [0.2, 0.15, 0.6, 0.3], filter: { type: "bp", from: 1100, to: 450, q: 2.2 }, tremolo: { rate: 24, depth: 0.8 } }),
+  noise({ color: "white", dur: 0.6, vol: 0.05, env: [0.25, 0.15, 0.4, 0.25], filter: { type: "bp", from: 3600, to: 2200, q: 1.5 } }),
+  noise({ color: "brown", dur: 0.65, vol: 0.55, env: [0.25, 0.2, 0.6, 0.3], filter: { type: "lp", cutoff: 300 }, tremolo: { rate: 12, depth: 0.7 } }))
 
 // Going under: the hull groans and the water closes.
 sfx("sunk", { vol: 0.45, fx: [reverb({ size: 0.9, mix: 0.4 })] },
@@ -66,7 +66,21 @@ sfx("hiss", { vol: 0.5 },
   noise({ color: "white", dur: 0.7, env: [0.03, 0.2, 0.5, 0.2], filter: { type: "hp", cutoff: 3500 }, vol: 0.4, tremolo: { rate: 18, depth: 0.6 } }),
   [0.1, 0.28, 0.47].map((t, i) => at(t, tone({ wave: "sine", freq: 260 + i * 60, to: 520 + i * 80, dur: 0.06, vol: 0.2 }))))
 
-// Leak alarm: two short, soft pips, high then low.
-sfx("alarm", { vol: 0.3 },
-  tone({ wave: "triangle", freq: "E5", dur: 0.08, env: [0.004, 0.04, 0.6, 0.05] }),
-  at(0.16, tone({ wave: "triangle", freq: "B4", dur: 0.1, env: [0.004, 0.05, 0.6, 0.08] })))
+// Leak alarm: a fire bell ringing, kept soft.
+const clang = (i) => at(i * 0.045,
+  tone({ wave: "fm", fm: { ratio: 2.76, index: 1.6, decay: 0.1 }, freq: i % 2 ? 480 : 460, dur: 0.02, vol: 0.45, env: [0.002, 0.04, 0.3, 0.1] }),
+  noise({ color: "white", dur: 0.005, vol: 0.05, env: [0.001, 0.004, 0, 0.004], filter: { type: "bp", cutoff: 1600, q: 3 } }))
+sfx("alarm", { vol: 0.32, fx: [filter({ type: "lp", cutoff: 1800 })] }, Array.from({ length: 26 }, (_, i) => clang(i)))
+
+// Campfire: a low breathing roar with uneven snaps and pops. Loops while ashore.
+const snaps = Array.from({ length: 58 }, (_, i) => {
+  const a = Math.abs(Math.sin(i * 12.9898) * 43758.5453) % 1, b = Math.abs(Math.sin(i * 78.233) * 24634.6345) % 1;
+  const big = i % 9 === 0;
+  return at((i * 0.069 + a * 0.09) % 3.9, noise({ color: big ? "pink" : "white", dur: big ? 0.03 : 0.004 + b * 0.008,
+    vol: big ? 0.9 : 0.12 + a * a * 0.5, env: [0.001, big ? 0.025 : 0.006, 0, 0.01],
+    filter: { type: "bp", cutoff: big ? 700 + b * 600 : 1500 + b * 3500, q: 1.5 } }));
+});
+sfx("fire", { dur: 4, loop: true, vol: 0.55 },
+  noise({ color: "brown", dur: 4.4, vol: 0.28, env: [0.01, 0.1, 1, 0.1], filter: { type: "lp", cutoff: 600 }, tremolo: { rate: 1.75, depth: 0.45 } }),
+  noise({ color: "pink", dur: 4.4, vol: 0.05, env: [0.01, 0.1, 1, 0.1], filter: { type: "bp", cutoff: 1200, q: 1 }, tremolo: { rate: 3.25, depth: 0.7 } }),
+  snaps)
