@@ -216,7 +216,7 @@ function wakeAudio() {
       });
     }
   }
-  if (audio.state === 'suspended') audio.resume();
+  if (audio.state !== 'running') audio.resume();
   startSea();
 }
 
@@ -1619,7 +1619,7 @@ $('hint').textContent = $('howto').textContent;
 if (location.hash === '#sail') show('play');
 
 // Browsers hold sound until the first touch or key press.
-for (const type of ['pointerdown', 'pointerup', 'keydown']) {
+for (const type of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) {
   window.addEventListener(type, () => { if (mode === 'play') wakeAudio(); });
 }
 
