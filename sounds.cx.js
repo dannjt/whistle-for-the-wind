@@ -65,3 +65,8 @@ sfx("thunder", { vol: 0.55, dur: 2.4 },
 sfx("hiss", { vol: 0.5 },
   noise({ color: "white", dur: 0.7, env: [0.03, 0.2, 0.5, 0.2], filter: { type: "hp", cutoff: 3500 }, vol: 0.4, tremolo: { rate: 18, depth: 0.6 } }),
   [0.1, 0.28, 0.47].map((t, i) => at(t, tone({ wave: "sine", freq: 260 + i * 60, to: 520 + i * 80, dur: 0.06, vol: 0.2 }))))
+
+// Leak alarm: two short, soft pips, high then low.
+sfx("alarm", { vol: 0.3 },
+  tone({ wave: "triangle", freq: "E5", dur: 0.08, env: [0.004, 0.04, 0.6, 0.05] }),
+  at(0.16, tone({ wave: "triangle", freq: "B4", dur: 0.1, env: [0.004, 0.05, 0.6, 0.08] })))
