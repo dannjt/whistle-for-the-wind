@@ -582,6 +582,7 @@ function drawMonsterBody() {
   }
   ctx.restore();
 }
+
 // Shadow, ripples and eyes are drawn over the dark, so there is always a warning.
 function drawMonsterEyes() {
   const m = game.monster;
@@ -773,7 +774,10 @@ function strike(h) {
 
 function updateHazards(dt) {
   game.waveTimer -= dt;
-  if (game.waveTimer <= 0) {
+  // The wave is faster than the rocks, so it waits for a clear run behind the last one.
+  if (game.waveTimer <= 0 && game.hazards.some(h => h.type !== 'wave' && h.y < shipY() * 0.45)) {
+    game.waveTimer = 0.4;
+  } else if (game.waveTimer <= 0) {
     const [low, high] = TUNE.waveGap;
     game.waveTimer = (low + Math.random() * (high - low)) * currentStretch().waves;
     spawnWave();
@@ -909,6 +913,7 @@ function drawSwell() {
   ctx.globalAlpha = 1;
   ctx.globalCompositeOperation = 'source-over';
 }
+
 function drawPlank(plank) {
   ctx.save();
   ctx.translate(plank.x, plank.y);
