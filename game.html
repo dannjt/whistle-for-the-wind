@@ -1553,7 +1553,6 @@ function drawRestFire(g, t) {
   // scraps of flame breaking away
   for (let i = 0; i < 5; i++) {
     const rise = (t * 1.1 + i * 0.37) % 1;
-    tongue(x + Math.sin(i * 9) * 16 - rise * 10, 4 * (1 - rise), 14 * (1 - rise), -4, '#E89A2E', 0);
     g.globalAlpha = 0.8 * (1 - rise);
     g.beginPath();
     g.ellipse(x + Math.sin(i * 9 + t * 2) * 16 - rise * 10, y - 66 - rise * 52, 3.2 * (1 - rise), 7 * (1 - rise), -0.25, 0, Math.PI * 2);
