@@ -444,6 +444,15 @@ function spawnMonster(stage) {
   play('serpent');
 }
 
+// Points the serpent at the boat. Never flatter than a boat can dodge sideways.
+function aimAtBoat(m) {
+  const dy = Math.max(60, shipY() - m.y);
+  const dx = Math.max(-dy * 0.9, Math.min(dy * 0.9, game.ship.x - m.x));
+  const length = Math.hypot(dx, dy);
+  m.dx = dx / length;
+  m.dy = dy / length;
+}
+
 // The head and the body trailing behind it, tested against bow, middle and stern.
 function serpentTouches(m) {
   for (const offset of [-28, 0, 28]) {
@@ -473,8 +482,13 @@ function updateMonster(dt) {
   }
 
   // The shadow creeps forward, then the serpent surfaces and rushes through.
+  const wasUnder = !m.surfaced;
   m.surfaced = m.age >= TUNE.monsterWarn;
-  const speed = m.surfaced ? TUNE.monsterSpeed + 20 * stretchAt(game.miles).pass : 24;
+  // It takes aim again as it breaks the surface, so the rush itself has to be dodged.
+  if (m.surfaced && wasUnder) aimAtBoat(m);
+  // Short screens give less distance to react in, so the rush is slower there.
+  const room = Math.max(0.5, Math.min(1, shipY() / 460));
+  const speed = m.surfaced ? (TUNE.monsterSpeed + 20 * stretchAt(game.miles).pass) * room : 24;
   m.x += m.dx * speed * dt;
   m.y += m.dy * speed * dt;
   if (m.surfaced && !m.hit && serpentTouches(m)) {
